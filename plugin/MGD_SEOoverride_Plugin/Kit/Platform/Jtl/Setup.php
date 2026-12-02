@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 
+use Plugin\MGD_SEOoverride_Plugin\Kit\Account\AccountFiles;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\MediaCache;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Update\Factory as UpdateFactory;
 
@@ -46,7 +47,7 @@ final class Setup
             return new JtlKit($product, $name, $version, $dir, Guard::forShop(), self::domain(),
                 (string) ($o['catalogSlug'] ?? Config::CATALOG_SLUG), (string) ($o['repo'] ?? Config::REPO),
                 is_array($o['fallback'] ?? null) ? $o['fallback'] : [], ($o['licenseEnabled'] ?? false) === true,
-                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product));
+                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product), verifyDir: self::verifyDir());
         } catch (\Throwable) {
             return null;
         }
@@ -93,6 +94,45 @@ final class Setup
         }
 
         return $out;
+    }
+
+    /** shopweiter Ordner fürs Prüfwort (templates_c/mgd_kit_verify), '' = geht nicht. $create false = nur lesen (Frontend) */
+    public static function verifyDir(bool $create = true): string
+    {
+        $compiled = defined('PFAD_ROOT') && defined('PFAD_COMPILEDIR') ? constant('PFAD_ROOT') . constant('PFAD_COMPILEDIR') : '';
+        if ($compiled === '') {
+            return '';
+        }
+        if (!$create) {
+            $d = rtrim($compiled, '/\\') . '/' . AccountFiles::VERIFY_FOLDER;
+
+            return is_dir($d) && !is_link($d) ? $d : '';
+        }
+
+        return (string) self::dataDir($compiled, AccountFiles::VERIFY_FOLDER);
+    }
+
+    /**
+     * Aus Bootstrap::boot() ganz am Anfang aufrufen: beantwortet /?mgd_verify=<id> (Konto verbinden, Domain-Rückruf)
+     * nur wenn ein passendes Prüfwort da ist, sonst passiert nix. Wirft nie
+     */
+    public static function answerVerify(): void
+    {
+        try {
+            if (!isset($_GET['mgd_verify']) || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+                return;
+            }
+            $json = AccountFiles::answer($_GET, self::verifyDir(false));
+            if ($json === null || headers_sent()) {
+                return;
+            }
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            header('X-Robots-Tag: noindex');
+            echo $json;
+            exit;
+        } catch (\Throwable) {
+        }
     }
 
     // nur echter Admin-Bereich (nicht Shop-Besucher, nicht Wawi-Abgleich dbeS, nicht CLI) > da darf gemeldet werden

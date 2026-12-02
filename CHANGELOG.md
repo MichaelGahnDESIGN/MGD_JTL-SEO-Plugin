@@ -2,6 +2,10 @@
 
 Alle relevanten Änderungen an MGD JTL SEO & PageSpeed werden hier dokumentiert.
 
+## [2.4.0] - 2026-12-02
+
+- Neue Karte Konto: Shop mit dem Kundenkonto auf theme.michael-gahn.de verbinden (Baukasten 1.20.0).
+
 ## [2.2.0] - 2026-11-28
 
 - Baukasten 1.17.0: Farbwähler, Updater und Weitere Plugins verbessert.

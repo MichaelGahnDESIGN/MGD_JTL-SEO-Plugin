@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 
 use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{CurlTransport, Factory, InstallClient, JsonFileStore, Transport};
+use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountFiles};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
 use Plugin\MGD_SEOoverride_Plugin\Kit\License\{CurlPost, HttpPost, LicenseClient};
 
@@ -39,6 +40,8 @@ final class JtlKit
         private readonly ?Transport $http = null,
         private readonly ?HttpPost $post = null,
         private readonly ?MediaCache $media = null,
+        // Prüfwort Konto verbinden, '' = Datenordner (Tests)
+        private readonly string $verifyDir = '',
     ) {
         if (preg_match(self::PRODUCT_RE, $product) !== 1 || preg_match(self::VERSION_RE, $version) !== 1 || !is_dir($dataDir)) {
             throw new \InvalidArgumentException('Produkt, Version oder Datenordner ungültig.');
@@ -135,6 +138,14 @@ final class JtlKit
         return new LicenseClient($on ? ($this->post ?? new CurlPost('MGDKit/1.0 (jtl5)')) : null, new JsonFileStore($this->file('kit-license.json')), $on ? $this->domain : '', $on);
     }
 
+    // Konto verbinden (Kit 1.20), Ausweis aus install.json
+    public function account(): Account
+    {
+        $cred = Account::credentials((new JsonFileStore($this->file('install.json')))->load(), $this->product);
+
+        return (new AccountFiles($this->dataDir, $this->verifyDir !== '' ? $this->verifyDir : $this->dataDir))->account($cred, $this->post);
+    }
+
     public function noticeReader(): NoticeReader
     {
         return new NoticeReader($this->installClient(), new JsonFileStore($this->file('kit-notice.json')), $this->product, new JsonFileStore($this->file('state.json')));
@@ -147,7 +158,7 @@ final class JtlKit
         $updates = $u === null ? null : static fn (string $m, array $p): array => $u($g, $m, $p);
 
         return new Dashboard($this->pluginName, $this->version, $this->product, $this->guard, $updates, $this->noticeReader(),
-            $this->recommendations(), $this->license(), $this->installClient(), $this->media, ColorPicker::file($this->dataDir));
+            $this->recommendations(), $this->license(), $this->installClient(), $this->media, ColorPicker::file($this->dataDir), $this->account());
     }
 
     /**

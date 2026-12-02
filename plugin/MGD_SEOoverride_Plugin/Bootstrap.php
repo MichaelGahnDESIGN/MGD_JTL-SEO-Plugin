@@ -13,6 +13,8 @@ final class Bootstrap extends Bootstrapper
     public function boot(Dispatcher $dispatcher): void
     {
         parent::boot($dispatcher);
+        // Konto verbinden: Domain-Prüfung /?mgd_verify=… beantworten (Baukasten 1.20)
+        Setup::answerVerify();
 
         if (!Shop::isFrontend()) {
             // Installation melden: max 1x am Tag, nur im Admin
