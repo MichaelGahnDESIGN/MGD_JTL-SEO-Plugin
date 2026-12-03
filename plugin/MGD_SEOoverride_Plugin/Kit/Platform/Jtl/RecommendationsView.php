@@ -58,7 +58,7 @@ final class RecommendationsView
         $items = CatalogItems::prepare($result['items'] ?? null, $local);
         $source = is_string($result['source'] ?? null) ? $result['source'] : '';
         $uid = is_string($ctx['uid'] ?? null) && preg_match('/^[a-z0-9-]{1,60}$/D', $ctx['uid']) === 1 ? $ctx['uid'] : 'mgd-kit-cat-jtl';
-        $checked = is_int($result['checkedAt'] ?? null) && $result['checkedAt'] > 0 ? gmdate('d.m.Y · H:i', $result['checkedAt']) : '';
+        $checked = is_int($result['checkedAt'] ?? null) && $result['checkedAt'] > 0 ? gmdate('d.m.Y, H:i', $result['checkedAt']) : '';
         $assets = ($ctx['assets'] ?? true) !== false;
 
         return ($assets ? self::style() : '') . '<div class="mgd-kit-catalog" data-mgd-kit-catalog>'
@@ -67,7 +67,7 @@ final class RecommendationsView
             . ($source === 'stale' || $source === 'fallback' ? '<p class="mgd-kit-catalog__stale">Die Liste konnte gerade nicht aktualisiert werden. Du siehst den letzten bekannten Stand.</p>' : '')
             . self::browser($items, $uid)
             . self::footer($source, $checked)
-            . '<dialog class="mgd-kit-catalog__dialog" aria-labelledby="' . $uid . '-dialog-title"><div class="mgd-kit-catalog__dialog-header"><p>MGD PLUGIN-KOLLEKTION</p><button type="button" data-close aria-label="Details schließen">×</button></div>'
+            . '<dialog class="mgd-kit-catalog__dialog" aria-labelledby="' . $uid . '-dialog-title"><div class="mgd-kit-catalog__dialog-header"><p>MGD Plugin-Kollektion</p><button type="button" data-close aria-label="Details schließen">×</button></div>'
             . '<h2 id="' . $uid . '-dialog-title">Plugin-Details</h2><div data-dialog-content></div></dialog></div>'
             . ($assets ? self::script() : '');
     }
@@ -79,9 +79,9 @@ final class RecommendationsView
             $art .= self::icon($it, 'mgd-kit-catalog__hero-icon mgd-kit-catalog__hero-icon--' . $i, 94);
         }
 
-        return '<header class="mgd-kit-catalog__hero"><div class="mgd-kit-catalog__hero-copy"><p class="mgd-kit-catalog__eyebrow"><span class="mgd-kit-catalog__brand">MGD</span> JTL-SHOP · PLUGIN-KOLLEKTION</p>'
+        return '<header class="mgd-kit-catalog__hero"><div class="mgd-kit-catalog__hero-copy"><p class="mgd-kit-catalog__eyebrow"><span class="mgd-kit-catalog__brand">MGD</span> Plugin-Kollektion für JTL-Shop</p>'
             . '<h3>Mehr aus deinem<br><em>Shop machen.</em></h3><p>Durchdachte Erweiterungen von Michael Gahn DESIGN.<br>Entdecke die passenden Werkzeuge für deinen JTL-Shop.</p></div>'
-            . '<div class="mgd-kit-catalog__hero-art" aria-hidden="true"><span class="mgd-kit-catalog__orbit"></span>' . $art . '<span class="mgd-kit-catalog__art-caption">GEMACHT FÜR DEINEN JTL-SHOP</span></div></header>';
+            . '<div class="mgd-kit-catalog__hero-art" aria-hidden="true"><span class="mgd-kit-catalog__orbit"></span>' . $art . '<span class="mgd-kit-catalog__art-caption">Gemacht für deinen JTL-Shop</span></div></header>';
     }
 
     // Status-Filter gibts erst mit sicherer Erkennung (Feed-Feld fehlt noch)
@@ -129,8 +129,8 @@ final class RecommendationsView
         $central = $source === 'fresh' || $source === 'cache' || $source === 'stale';
 
         return '<footer class="mgd-kit-catalog__footer"><p><strong>Michael Gahn DESIGN</strong><span>Werkzeuge mit einem klaren Zweck.</span></p><p>'
-            . ($central ? 'Katalog von theme.michael-gahn.de' : 'Ersatzkatalog aktiv · Zentraler Feed derzeit nicht erreichbar')
-            . ($checked !== '' ? '<br><span>Geprüft: ' . Text::e($checked) . ' · Zwischenspeicherung bis zu 15 Minuten</span>' : '') . '</p></footer>';
+            . ($central ? 'Katalog von theme.michael-gahn.de' : 'Ersatzkatalog aktiv, der zentrale Katalog ist gerade nicht erreichbar')
+            . ($checked !== '' ? '<br><span>Geprüft: ' . Text::e($checked) . ', Zwischenspeicherung bis zu 15 Minuten</span>' : '') . '</p></footer>';
     }
 
     /** Icon lokal oder mitgeliefertes Motiv als SVG (keine Datei, keine Adresse) */
@@ -140,9 +140,9 @@ final class RecommendationsView
             return '<img class="' . Text::e($class) . '" src="' . Text::e((string) $it['icon']) . '" width="' . $size . '" height="' . $size . '" alt="" loading="lazy" decoding="async">';
         }
 
-        return '<svg class="' . Text::e($class) . '" viewBox="0 0 128 128" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false"><rect width="128" height="128" rx="27" fill="#263b37"/>'
+        return '<svg class="' . Text::e($class) . '" viewBox="0 0 128 128" width="' . $size . '" height="' . $size . '" aria-hidden="true" focusable="false"><rect width="128" height="128" rx="27" fill="#2d2a2d"/>'
             . '<g fill="none" stroke="#e5c58e" stroke-width="5"><rect x="28" y="28" width="27" height="27" rx="5"/><rect x="28" y="73" width="27" height="27" rx="5"/><rect x="73" y="73" width="27" height="27" rx="5"/></g>'
-            . '<path d="M86 27v28M72 41h28" stroke="#e6eee7" stroke-width="5" stroke-linecap="round"/></svg>';
+            . '<path d="M86 27v28M72 41h28" stroke="#f0ebe9" stroke-width="5" stroke-linecap="round"/></svg>';
     }
 
     private static function style(): string

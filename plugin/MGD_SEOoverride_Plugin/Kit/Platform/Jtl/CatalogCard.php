@@ -58,7 +58,7 @@ final class CatalogCard
     // Aktiv / inaktiv nur wenn sicher erkannt, sonst "Für deinen Shop"
     private static function status(array $it): string
     {
-        $label = $it['active'] === true ? 'Aktiv' : ($it['installed'] === true ? 'Installiert · inaktiv' : 'Für deinen Shop');
+        $label = $it['active'] === true ? 'Aktiv' : ($it['installed'] === true ? 'Installiert, inaktiv' : 'Für deinen Shop');
 
         return '<div class="mgd-kit-catalog__card-status"><span class="mgd-kit-catalog__status mgd-kit-catalog__status--' . Text::e((string) $it['state']) . '">' . $label . '</span></div>';
     }

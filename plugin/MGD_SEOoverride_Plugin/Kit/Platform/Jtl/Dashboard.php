@@ -75,7 +75,7 @@ final class Dashboard
         }
         // einheitliches MGD-Design (Kit 1.21): dunkler Kopf mit Umschalter, Konto-Karte ganz oben
         $out = self::style() . '<div class="mgd-kit-jtl mgd-ui"><header class="mgd-ui-head"><div class="mgd-ui-head__text"><h1>' . Text::e($this->pluginName) . '</h1>'
-            . '<p>Version ' . Text::e($this->version) . ' · Updates, Konto und Einstellungen</p></div><div class="mgd-ui-head__actions">' . Look::modeSwitch() . '</div></header>';
+            . '<p>Updates, Konto und Einstellungen. Version ' . Text::e($this->version) . '</p></div><div class="mgd-ui-head__actions">' . Look::modeSwitch() . '</div></header>';
         if ($message !== '') {
             $out .= '<div class="alert alert-info mgd-kit-message" role="status"><p>' . Text::e($message) . '</p></div>';
         }
@@ -199,7 +199,7 @@ final class Dashboard
     }
 
     // nur JTL-Anpassungen (Bootstrap-Knöpfe im Backend), Rest aus den MGD-Tokens
-    private const JTL_CSS = '.mgd-kit-jtl.mgd-ui{padding:var(--mgd-ui-space-4)}.mgd-ui .mgd-kit-section{background:var(--mgd-ui-bg);border-color:var(--mgd-ui-border);color:var(--mgd-ui-text)}'
+    private const JTL_CSS = '.mgd-kit-jtl.mgd-ui{padding:var(--mgd-ui-space-4)}.mgd-ui .mgd-kit-section:has(.mgd-kit-catalog){background:transparent!important;border:0!important;box-shadow:none!important;padding-left:0;padding-right:0}.mgd-ui .mgd-kit-section{background:var(--mgd-ui-bg);border-color:var(--mgd-ui-border);color:var(--mgd-ui-text)}'
         . '.mgd-ui .btn.mgd-ui-btn{line-height:1.2}.mgd-ui .mgd-ui-head h1{border:0}';
 
     public static function style(): string
