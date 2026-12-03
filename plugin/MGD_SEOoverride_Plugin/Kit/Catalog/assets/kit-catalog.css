@@ -432,7 +432,7 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
-  color: #3f5446;
+  color: var(--mgd-ui-text-muted, #3f5446);
   background: var(--mgd-ui-surface-2, #eef2ee);
   padding: 4px 8px;
   border-radius: 4px;
@@ -475,7 +475,7 @@
   border: 1px solid var(--ink);
   border-radius: 6px;
   background: var(--ink);
-  color: #fff !important;
+  color: var(--mgd-ui-bg, #fff) !important;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;

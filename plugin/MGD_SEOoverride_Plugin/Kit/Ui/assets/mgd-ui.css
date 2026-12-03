@@ -25,6 +25,12 @@
 .mgd-ui .mgd-ui-acc__sub, .mgd-ui .mgd-ui-hint { color: var(--mgd-ui-text-muted); }
 .mgd-ui .mgd-ui-wait { color: var(--mgd-ui-warning); }
 
+/* Links im Dunkeln immer Info-Farbe (Accent.php rechnet die Linkfarbe nur fuer weissen Grund, Befund D7) */
+.mgd-ui[data-mgd-theme="dark"] a:not(.button):not(.mgd-kit-catalog__button):not(.mgd-ui-btn) { color: var(--mgd-ui-info); }
+@media (prefers-color-scheme: dark) {
+  .mgd-ui:not([data-mgd-theme="light"]) a:not(.button):not(.mgd-kit-catalog__button):not(.mgd-ui-btn) { color: var(--mgd-ui-info); }
+}
+
 /* Glass-Effekt Kopf, immer dunkel mit Gold (Marke), egal ob hell oder dunkel */
 .mgd-ui-head {
   display: flex; align-items: center; gap: var(--mgd-ui-space-4); flex-wrap: wrap;
@@ -40,7 +46,7 @@
 
 /* Umschalter Automatisch / Hell / Dunkel */
 .mgd-ui-mode { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--mgd-ui-radius-pill); background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); }
-.mgd-ui-mode button { appearance: none; border: 0; margin: 0; cursor: pointer; padding: 6px 12px; min-height: 32px; border-radius: var(--mgd-ui-radius-pill); background: transparent; color: #e9e3d4; font: 600 var(--mgd-ui-text-xs)/1 var(--mgd-ui-font-sans); }
+.mgd-ui-mode button { appearance: none; border: 0; margin: 0; cursor: pointer; padding: 6px 14px; min-height: 44px; border-radius: var(--mgd-ui-radius-pill); background: transparent; color: #e9e3d4; font: 600 var(--mgd-ui-text-xs)/1 var(--mgd-ui-font-sans); }
 .mgd-ui-mode button[aria-pressed="true"] { background: var(--mgd-ui-brand-gold); color: var(--mgd-ui-brand-on-gold); }
 .mgd-ui-mode button:hover { background: rgba(255,255,255,.16); }
 .mgd-ui-mode button[aria-pressed="true"]:hover { background: var(--mgd-ui-brand-gold-hover); }
