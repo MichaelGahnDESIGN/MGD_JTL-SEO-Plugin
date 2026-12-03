@@ -18,6 +18,7 @@
   --mgd-line: var(--mgd-ui-border);
   --mgd-accent: var(--mgd-ui-accent);
   --mgd-accent-text: var(--mgd-ui-on-accent);
+  --mgd-on-accent: var(--mgd-ui-on-accent); /* Speichern mit Fokus im Dunkeln (Befund H3) */
   --mgd-focus: var(--mgd-ui-focus);
   --mgd-warn-bg: var(--mgd-ui-warning-bg);
 }
