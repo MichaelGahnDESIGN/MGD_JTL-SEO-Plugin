@@ -15,6 +15,8 @@ final class JtlKit
 {
     public const TAB_DASHBOARD = 'Übersicht';
     public const TAB_PLUGINS = 'Weitere Plugins';
+    // Kopfsatz Tab Weitere Plugins (Kit 1.22), Freigabe offen
+    public const PLUGINS_INTRO = 'Entdecke weitere Plugins von Michael Gahn DESIGN für deinen Shop.';
     public const PRODUCT_RE = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D';
     public const VERSION_RE = '/^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$/D';
 
@@ -158,7 +160,8 @@ final class JtlKit
         $updates = $u === null ? null : static fn (string $m, array $p): array => $u($g, $m, $p);
 
         return new Dashboard($this->pluginName, $this->version, $this->product, $this->guard, $updates, $this->noticeReader(),
-            $this->recommendations(), $this->license(), $this->installClient(), $this->media, ColorPicker::file($this->dataDir), $this->account());
+            $this->recommendations(), $this->license(), $this->installClient(), $this->media, ColorPicker::file($this->dataDir), $this->account(),
+            new JsonFileStore($this->file('install.json')), $this->domain);
     }
 
     /**
@@ -171,7 +174,7 @@ final class JtlKit
         try {
             return $this->dashboard()->handle($method, $post, $today);
         } catch (\Throwable) {
-            return ['html' => '<p>Die Seite konnte gerade nicht geladen werden.</p>', 'deliver' => null];
+            return ['html' => Dashboard::frame($this->pluginName, '', '<p>Die Seite konnte gerade nicht geladen werden.</p>'), 'deliver' => null];
         }
     }
 
@@ -182,8 +185,7 @@ final class JtlKit
             return '<p class="alert alert-danger">Dafür fehlt die Berechtigung.</p>';
         }
 
-        return Dashboard::style() . '<div class="mgd-kit-jtl"><h1>Weitere Plugins von Michael Gahn DESIGN</h1>'
-            . RecommendationsView::render($this->recommendations(), $this->guard, $this->media) . '</div>';
+        return Dashboard::frame(self::TAB_PLUGINS, self::PLUGINS_INTRO, RecommendationsView::render($this->recommendations(), $this->guard, $this->media));
     }
 
     // Datenordner leeren + weg. Symlinks nur entfernen, nie folgen

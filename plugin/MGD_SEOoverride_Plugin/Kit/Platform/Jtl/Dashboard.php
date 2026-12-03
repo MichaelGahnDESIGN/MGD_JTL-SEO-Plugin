@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 
-use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{InstallClient, Settings};
+use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{InstallClient, Settings, Store};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountTexts};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
-use Plugin\MGD_SEOoverride_Plugin\Kit\License\LicenseClient;
+use Plugin\MGD_SEOoverride_Plugin\Kit\License\{FreeLicense, FreeLicenseTexts, FreeLicenseView, LicenseClient};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Support\Text;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\Look;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\PageFrame;
 
 // Tab "Übersicht": Info, Updates (vorhandene UpdatesPage), Weitere Plugins, Installation melden, Lizenz nur wenn an
 // CSS lokal aus assets/kit-jtl.css, hell wie das JTL-Backend
@@ -17,6 +18,9 @@ final class Dashboard
 {
     public const CSS = __DIR__ . '/assets/kit-jtl.css';
     public const FAIL = 'Das hat nicht geklappt. Bitte lade die Seite neu und versuche es noch einmal.';
+    public const CLASSES = 'mgd-kit-jtl';
+    public const INTRO = 'Updates, Konto und Einstellungen. Version %s';
+    public const CHECK_NOW = 'Jetzt prüfen';
 
     /**
      * @param \Closure(string,array):array{html:string,deliver:?string}|null $updates UpdatesPage::handle()
@@ -36,8 +40,14 @@ final class Dashboard
         private readonly string $colorFile = '',
         // Konto verbinden (Kit 1.20), null = keine Karte
         private readonly ?Account $account = null,
+        // Free-Lizenz (Kit 1.22): Zustand vom Install-Client + Domain, ohne Store keine Zeile
+        private readonly ?Store $installStore = null,
+        private readonly string $domain = '',
     ) {
     }
+
+    // Feld für "Schlüssel anzeigen/kopieren" (POST per fetch), Wert: free:<produkt> oder pro
+    public const KEY_FIELD = 'mgd_kit_key';
 
     public const ACCOUNT_FIELD = 'mgd_kit_account';
     // nach erfolgreichem Verbinden: Link mit Einmal-Code, nur in dieser Antwort
@@ -51,6 +61,10 @@ final class Dashboard
     {
         if (!$this->guard->canManage()) {
             return ['html' => '<p class="alert alert-danger">Dafür fehlt die Berechtigung.</p>', 'deliver' => null];
+        }
+        // Schlüssel auf ausdrückliche Anfrage (Anzeigen/Kopieren), Antwort nur mit gültigem CSRF-Token
+        if (isset($post[self::KEY_FIELD])) {
+            return ['html' => $this->keyReply($method, $post), 'deliver' => null];
         }
         // Farbwähler speichert per fetch, Antwort ist egal
         if ($this->colorFile !== '' && ColorPicker::handle($method, $post, $this->guard, $this->colorFile)) {
@@ -73,15 +87,16 @@ final class Dashboard
         if (!$this->guard->canManage()) {
             return '';
         }
-        // einheitliches MGD-Design (Kit 1.21): dunkler Kopf mit Umschalter, Konto-Karte ganz oben
-        $out = self::style() . '<div class="mgd-kit-jtl mgd-ui"><header class="mgd-ui-head"><div class="mgd-ui-head__text"><h1>' . Text::e($this->pluginName) . '</h1>'
-            . '<p>Updates, Konto und Einstellungen. Version ' . Text::e($this->version) . '</p></div><div class="mgd-ui-head__actions">' . Look::modeSwitch() . '</div></header>';
+        // gemeinsamer Seitenrahmen (Kit 1.22): Logo-Kachel, Titel, Satz, Umschalter, Jetzt prüfen. Konto-Karte ganz oben
+        $out = self::style() . PageFrame::open(self::CLASSES, $this->pluginName, sprintf(self::INTRO, $this->version), $this->checkButton());
         if ($message !== '') {
             $out .= '<div class="alert alert-info mgd-kit-message" role="status"><p>' . Text::e($message) . '</p></div>';
         }
         if ($this->account !== null) {
             $out .= $this->accountHtml();
         }
+        // Free-Lizenz direkt nach Konto wie bei WP, nicht unterm langen Katalog
+        $out .= $this->licenseHtml();
         $out .= self::section('info', 'Info', '<p>Plugin: ' . Text::e($this->pluginName) . '</p><p>Version: ' . Text::e($this->version) . '</p>');
         $notice = $this->notice !== null ? NoticeView::render($this->notice, $this->guard, $this->version, $today, $this->pluginName) : '';
         $out .= self::section('updates', 'Updates', $notice . ($updatesHtml !== '' ? $updatesHtml : '<p>Die Update-Prüfung ist für dieses Plugin nicht eingerichtet.</p>'));
@@ -92,13 +107,75 @@ final class Dashboard
         if ($this->install !== null) {
             $out .= self::section('install', 'Installation melden', Settings::render($this->install, $this->guard->tokenInput()));
         }
-        if ($this->license !== null && $this->license->enabled()) {
-            $out .= self::section('license', 'Lizenz', LicenseView::html($this->license, $this->product, $this->guard));
-        }
         // Farbwähler gilt für die ganze Plugin-Seite (auch Tab Einstellungen)
         $color = $this->colorFile !== '' ? ColorPicker::html($this->colorFile) : '';
 
-        return $out . '</div>' . $color;
+        return $out . PageFrame::close() . $color;
+    }
+
+    // Kit-Seite im JTL-Rahmen (Weitere Plugins, Fehler), gleicher Kopf wie die Übersicht
+    public static function frame(string $title, string $intro, string $body, string $actions = ''): string
+    {
+        return self::style() . PageFrame::render(self::CLASSES, $title, $intro, $body, $actions);
+    }
+
+    // Jetzt prüfen = Update-Prüfung vom Update-Bereich (check_now), nur wenn der da ist
+    private function checkButton(): string
+    {
+        if ($this->updates === null) {
+            return '';
+        }
+
+        return '<form method="post" class="mgd-kit-inline">' . $this->guard->tokenInput() . '<input type="hidden" name="mgd_update_action" value="check_now">'
+            . '<button type="submit" class="btn mgd-ui-btn mgd-ui-btn--light">' . Text::e(self::CHECK_NOW) . '</button></form>';
+    }
+
+    // Lizenzkarte immer (Kit 1.22): Free-Lizenz, darunter Pro (Status + Schlüsselfeld) oder ein Satz
+    private function licenseHtml(): string
+    {
+        $btn = 'btn mgd-ui-btn';
+        $pro = $this->license !== null && $this->license->enabled();
+        $req = ['url' => '', 'fields' => [], 'param' => self::KEY_FIELD, 'reply' => 'html', 'btn' => $btn, 'tokenName' => Guard::TOKEN_FIELD];
+        $out = FreeLicenseView::html($this->freeRows(), $this->domain, $req, $pro ? '' : FreeLicenseTexts::NO_PRO);
+        if ($pro) {
+            $out .= self::section('license', 'Lizenz', LicenseStatusView::forClient($this->license, $btn) . LicenseView::html($this->license, $this->product, $this->guard));
+        }
+
+        return $out . FreeLicenseView::script($req);
+    }
+
+    /** @return list<array{product:string,name:string,domain:string,installId:string,lastPing:int,state:string,mask:string}> */
+    private function freeRows(): array
+    {
+        if ($this->installStore === null) {
+            return [];
+        }
+        try {
+            return [FreeLicense::describe($this->installStore->load(), $this->product, $this->pluginName, $this->domain)];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    // Antwort auf POST mgd_kit_key: nur das versteckte Feld mit dem Schlüssel (JS liest es), sonst nix. Nie loggen
+    private function keyReply(string $method, array $post): string
+    {
+        $ref = $post[self::KEY_FIELD] ?? null;
+        if (!is_string($ref) || !$this->guard->postValid($method, $post)) {
+            return '';
+        }
+        $key = '';
+        if ($ref === FreeLicenseView::REF_PRO && $this->license !== null) {
+            $key = $this->license->tokenForCopy();
+        } elseif ($ref === 'free:' . $this->product && $this->installStore !== null) {
+            $key = FreeLicense::key($this->installStore->load());
+        }
+        // nur gültige Zeichen raus (steht in einem Attribut)
+        if (preg_match('/^[A-Za-z0-9_.-]{20,5000}$/D', $key) !== 1) {
+            return '';
+        }
+
+        return '<span hidden data-mgd-fk-reply="' . $key . '"></span>';
     }
 
     // Schalter "Installation melden", CSRF + Recht vorher (Settings::handle prüft das nicht selbst)
