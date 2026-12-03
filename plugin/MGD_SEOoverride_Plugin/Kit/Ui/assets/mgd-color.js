@@ -23,11 +23,11 @@
     done: "Fertig",
     cancel: "Abbrechen",
     clear: "Leeren",
-    invalid: "Bitte eine Farbe wie #1A2B3C eingeben.",
+    invalid: "Bitte eine Farbe wie #CE1517 eingeben.",
     none: "keine",
   };
   // Schnellwahl nur Vorschläge (Rot/Anthrazit/Grau statt Gold/Dunkelgrün, Kit 1.22), Kunde wählt weiter frei jede Farbe
-  const QUICK = ["#000000", "#FFFFFF", "#CE1517", "#25262A", "#555555", "#B73843", "#2271B1", "#00A32A", "#8C5BD6", "#F0F0F1"];
+  const QUICK = ["#000000", "#FFFFFF", "#CE1517", "#25262A", "#555555", "#B73843", "#8A8A8A", "#F0F0F1"];
   const MAX_MINE = 24;
   const MAX_RECENT = 8;
   const HEX_RE = /^#[0-9A-F]{6}$/;

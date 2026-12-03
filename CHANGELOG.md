@@ -6,7 +6,7 @@ Alle relevanten Änderungen an MGD JTL SEO & PageSpeed werden hier dokumentiert.
 
 - Dashboard, PageSpeed und Impressum im einheitlichen Design mit Hell/Dunkel und Umschalter.
 - Keine grünen Eigenfarben mehr.
-- Neue Lizenzkarte (Baukasten 1.22).
+- Neue Lizenzkarte (Baukasten 1.22.1).
 
 ## [2.5.4] - 2026-12-03
 

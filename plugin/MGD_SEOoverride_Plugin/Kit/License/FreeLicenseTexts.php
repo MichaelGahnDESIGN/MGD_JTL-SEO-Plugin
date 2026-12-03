@@ -8,7 +8,7 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\License;
 final class FreeLicenseTexts
 {
     public const TITLE = 'Free-Lizenz';
-    public const INTRO = 'Mit diesem Schlüssel erkennen wir deine Installation. Du brauchst ihn nur, wenn wir dir bei einer Frage helfen sollen. Gib ihn nicht öffentlich weiter.';
+    public const INTRO = 'Mit diesem Schlüssel erkennen wir deine Installation. Du brauchst ihn nur, wenn wir dir bei einer Frage helfen sollen. Gib Schlüssel und Installations-ID nicht öffentlich weiter.';
     public const COL_PLUGIN = 'Plugin';
     public const COL_ID = 'Installations-ID';
     public const COL_LAST = 'Zuletzt gemeldet';
