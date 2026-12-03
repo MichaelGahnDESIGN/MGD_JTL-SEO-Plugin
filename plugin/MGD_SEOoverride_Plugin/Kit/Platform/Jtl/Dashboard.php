@@ -9,6 +9,7 @@ use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountTexts};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
 use Plugin\MGD_SEOoverride_Plugin\Kit\License\LicenseClient;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Support\Text;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\Look;
 
 // Tab "Übersicht": Info, Updates (vorhandene UpdatesPage), Weitere Plugins, Installation melden, Lizenz nur wenn an
 // CSS lokal aus assets/kit-jtl.css, hell wie das JTL-Backend
@@ -72,9 +73,14 @@ final class Dashboard
         if (!$this->guard->canManage()) {
             return '';
         }
-        $out = self::style() . '<div class="mgd-kit-jtl"><h1>' . Text::e($this->pluginName) . '</h1>';
+        // einheitliches MGD-Design (Kit 1.21): dunkler Kopf mit Umschalter, Konto-Karte ganz oben
+        $out = self::style() . '<div class="mgd-kit-jtl mgd-ui"><header class="mgd-ui-head"><div class="mgd-ui-head__text"><h1>' . Text::e($this->pluginName) . '</h1>'
+            . '<p>Version ' . Text::e($this->version) . ' · Updates, Konto und Einstellungen</p></div><div class="mgd-ui-head__actions">' . Look::modeSwitch() . '</div></header>';
         if ($message !== '') {
             $out .= '<div class="alert alert-info mgd-kit-message" role="status"><p>' . Text::e($message) . '</p></div>';
+        }
+        if ($this->account !== null) {
+            $out .= $this->accountHtml();
         }
         $out .= self::section('info', 'Info', '<p>Plugin: ' . Text::e($this->pluginName) . '</p><p>Version: ' . Text::e($this->version) . '</p>');
         $notice = $this->notice !== null ? NoticeView::render($this->notice, $this->guard, $this->version, $today, $this->pluginName) : '';
@@ -85,9 +91,6 @@ final class Dashboard
         }
         if ($this->install !== null) {
             $out .= self::section('install', 'Installation melden', Settings::render($this->install, $this->guard->tokenInput()));
-        }
-        if ($this->account !== null) {
-            $out .= self::section('account', AccountTexts::TITLE, $this->accountHtml());
         }
         if ($this->license !== null && $this->license->enabled()) {
             $out .= self::section('license', 'Lizenz', LicenseView::html($this->license, $this->product, $this->guard));
@@ -136,19 +139,26 @@ final class Dashboard
     private function accountHtml(): string
     {
         $st = $this->account?->status() ?? ['state' => 'none', 'name' => null];
+        $state = in_array($st['state'], ['connected', 'open', 'off'], true) ? $st['state'] : 'none';
         $form = fn (string $do, string $label, bool $primary): string => '<form method="post" class="mgd-kit-inline">' . $this->guard->tokenInput()
-            . '<input type="hidden" name="' . self::ACCOUNT_FIELD . '" value="' . $do . '"><button type="submit" class="btn ' . ($primary ? 'btn-primary' : 'btn-default') . '">' . Text::e($label) . '</button></form>';
-        $link = static fn (string $url, string $label, bool $primary): string => '<a class="btn ' . ($primary ? 'btn-primary' : 'btn-default') . '" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer">' . Text::e($label) . '</a>';
-
-        return match ($st['state']) {
-            'connected' => '<p>' . Text::e(AccountTexts::CONNECTED) . ' <strong>' . Text::e((string) ($st['name'] ?? '')) . '</strong></p>'
-                . '<p class="mgd-kit-actions">' . $link(Account::BASE . '/app/updates', AccountTexts::OPEN, false) . ' ' . $form('disconnect', AccountTexts::DISCONNECT, false) . '</p>',
-            'open' => '<p>' . Text::e(AccountTexts::OPEN_TEXT) . '</p><p class="mgd-kit-actions">'
+            . '<input type="hidden" name="' . self::ACCOUNT_FIELD . '" value="' . $do . '"><button type="submit" class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '">' . Text::e($label) . '</button></form>';
+        $link = static fn (string $url, string $label, bool $primary): string => '<a class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer">' . Text::e($label) . '</a>';
+        [$pill, $tone, $body] = match ($state) {
+            'connected' => [AccountTexts::PILL_CONNECTED, 'ok', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::CONNECTED) . ' <strong>' . Text::e((string) ($st['name'] ?? '')) . '</strong></p>'
+                . '<p class="mgd-ui-acc__sub">' . Text::e(AccountTexts::LEAD_CONNECTED) . '</p>'
+                . '<div class="mgd-ui-actions">' . $link(Account::BASE . '/app/updates', AccountTexts::OPEN, true) . $form('disconnect', AccountTexts::DISCONNECT, false) . '</div>'],
+            'open' => [AccountTexts::PILL_OPEN, 'accent', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OPEN_TEXT) . '</p><div class="mgd-ui-actions">'
                 . ($this->accountUrl !== '' ? $link($this->accountUrl, AccountTexts::CONFIRM, true) : $form('connect', AccountTexts::CONNECT, true))
-                . ' ' . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</p>',
-            'off' => '<p>' . Text::e(AccountTexts::OFFLINE) . '</p>',
-            default => '<p>' . Text::e(AccountTexts::NEED_REPORT) . '</p>',
+                . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</div>'
+                . ($this->accountUrl !== '' ? '<p class="mgd-ui-wait" role="status">' . Text::e(AccountTexts::READY) . '</p>' : '<p class="mgd-ui-hint">' . Text::e(AccountTexts::HINT) . '</p>')],
+            'off' => [AccountTexts::PILL_OFF, 'warn', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OFFLINE) . '</p>'],
+            default => [AccountTexts::PILL_NONE, '', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::NEED_REPORT) . '</p>'],
         };
+
+        return '<section class="mgd-kit-section mgd-ui-card mgd-ui-acc mgd-ui-acc--' . $state . '" aria-labelledby="mgd-kit-h-account">'
+            . '<div class="mgd-ui-acc__icon" aria-hidden="true">' . Look::linkIcon() . '</div><div class="mgd-ui-acc__body"><div class="mgd-ui-acc__top">'
+            . '<h2 id="mgd-kit-h-account">' . Text::e(AccountTexts::TITLE) . '</h2><span class="mgd-ui-pill' . ($tone !== '' ? ' mgd-ui-pill--' . $tone : '') . '">' . Text::e($pill) . '</span></div>'
+            . $body . '</div></section>';
     }
 
     private function licenseAction(string $method, array $post): ?string
@@ -188,11 +198,15 @@ final class Dashboard
         return '<section class="mgd-kit-section" aria-labelledby="' . $hid . '"><h2 id="' . $hid . '">' . Text::e($title) . '</h2>' . $body . '</section>';
     }
 
+    // nur JTL-Anpassungen (Bootstrap-Knöpfe im Backend), Rest aus den MGD-Tokens
+    private const JTL_CSS = '.mgd-kit-jtl.mgd-ui{padding:var(--mgd-ui-space-4)}.mgd-ui .mgd-kit-section{background:var(--mgd-ui-bg);border-color:var(--mgd-ui-border);color:var(--mgd-ui-text)}'
+        . '.mgd-ui .btn.mgd-ui-btn{line-height:1.2}.mgd-ui .mgd-ui-head h1{border:0}';
+
     public static function style(): string
     {
         $css = is_file(self::CSS) ? (string) file_get_contents(self::CSS) : '';
 
-        // eigene Datei, trotzdem kein </style> durchlassen
-        return $css === '' ? '' : '<style>' . str_replace('</', '', $css) . '</style>';
+        // altes Kit-CSS zuerst, dann MGD-Tokens + Bausteine + Umschalter (Reihenfolge entscheidet), kein </style> durchlassen
+        return ($css === '' ? '' : '<style>' . str_replace('</', '', $css) . '</style>') . Look::inline(self::JTL_CSS);
     }
 }
