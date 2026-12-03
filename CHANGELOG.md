@@ -2,6 +2,10 @@
 
 Alle relevanten Änderungen an MGD JTL SEO & PageSpeed werden hier dokumentiert.
 
+## [2.5.2] - 2026-12-03
+
+- Dunkel-Modus: Knöpfe auch unter der Maus gut lesbar (Baukasten 1.21.4).
+
 ## [2.5.1] - 2026-12-03
 
 - Dunkel-Modus: alle Knöpfe und Schilder gut lesbar, Umschalter größer (Baukasten 1.21.2).

@@ -484,7 +484,8 @@
   text-align: center;
 }
 .mgd-kit-catalog .mgd-kit-catalog__button:hover {
-  background: #29473d;
+  background: var(--mgd-ui-text, #29473d);
+  border-color: var(--mgd-ui-text, #29473d);
 }
 .mgd-kit-catalog .mgd-kit-catalog__button--quiet {
   color: var(--ink) !important;
