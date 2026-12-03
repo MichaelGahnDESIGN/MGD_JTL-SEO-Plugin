@@ -29,5 +29,7 @@ jobs:
         run: php tests/install-smoke.php
       - name: Baukasten Smoke Test
         run: php tests/kit-smoke.php
+      - name: Admin-Tabs Smoke Test
+        run: php tests/admin-smoke.php
       - name: Build install ZIP
         run: bash scripts/build-release.sh 2.1.1
