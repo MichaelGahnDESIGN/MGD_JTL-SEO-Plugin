@@ -18,7 +18,7 @@ final class Setup
 
     /**
      * Kit aus dem JTL-Plugin-Objekt. Werte kommen aus Config (Generator), $o überschreibt einzeln:
-     * product, name, catalogSlug, repo, pluginId, dataFolder, fallback (list), licenseEnabled (bool)
+     * product, name, catalogSlug, repo, pluginId, dataFolder, fallback (list), licenseEnabled (bool), ownPro (bool, eigener Reiter Lizenzen)
      * @param array<string,mixed> $o
      */
     public static function forShop(object $plugin, array $o = []): ?JtlKit
@@ -47,7 +47,8 @@ final class Setup
             return new JtlKit($product, $name, $version, $dir, Guard::forShop(), self::domain(),
                 (string) ($o['catalogSlug'] ?? Config::CATALOG_SLUG), (string) ($o['repo'] ?? Config::REPO),
                 is_array($o['fallback'] ?? null) ? $o['fallback'] : [], ($o['licenseEnabled'] ?? false) === true,
-                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product), verifyDir: self::verifyDir());
+                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product), verifyDir: self::verifyDir(),
+                ownPro: ($o['ownPro'] ?? false) === true);
         } catch (\Throwable) {
             return null;
         }

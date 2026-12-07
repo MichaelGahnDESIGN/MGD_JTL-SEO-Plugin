@@ -2,6 +2,11 @@
 
 Alle relevanten Änderungen an MGD JTL SEO & PageSpeed werden hier dokumentiert.
 
+## [2.5.6] - 2026-12-07
+
+- Unter „Weitere Plugins“ taucht das SEO-Plugin nicht mehr selbst auf.
+- Neuer Baukasten 1.22.6.
+
 ## [2.5.5] - 2026-12-03
 
 - Dashboard, PageSpeed und Impressum im einheitlichen Design mit Hell/Dunkel und Umschalter.

@@ -32,4 +32,4 @@ jobs:
       - name: Admin-Tabs Smoke Test
         run: php tests/admin-smoke.php
       - name: Build install ZIP
-        run: bash scripts/build-release.sh 2.5.5
+        run: bash scripts/build-release.sh 2.5.6

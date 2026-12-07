@@ -43,6 +43,8 @@ final class Dashboard
         // Free-Lizenz (Kit 1.22): Zustand vom Install-Client + Domain, ohne Store keine Zeile
         private readonly ?Store $installStore = null,
         private readonly string $domain = '',
+        // eigener Reiter "Lizenzen" im Plugin (Theme)
+        private readonly bool $ownPro = false,
     ) {
     }
 
@@ -136,7 +138,8 @@ final class Dashboard
         $btn = 'btn mgd-ui-btn';
         $pro = $this->license !== null && $this->license->enabled();
         $req = ['url' => '', 'fields' => [], 'param' => self::KEY_FIELD, 'reply' => 'html', 'btn' => $btn, 'tokenName' => Guard::TOKEN_FIELD];
-        $out = FreeLicenseView::html($this->freeRows(), $this->domain, $req, $pro ? '' : FreeLicenseTexts::NO_PRO);
+        $satz = $this->ownPro ? sprintf(FreeLicenseTexts::OWN_PRO, $this->pluginName) : FreeLicenseTexts::NO_PRO;
+        $out = FreeLicenseView::html($this->freeRows(), $this->domain, $req, $pro ? '' : $satz);
         if ($pro) {
             $out .= self::section('license', 'Lizenz', LicenseStatusView::forClient($this->license, $btn) . LicenseView::html($this->license, $this->product, $this->guard));
         }
