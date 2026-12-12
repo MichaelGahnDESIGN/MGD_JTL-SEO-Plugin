@@ -145,9 +145,10 @@ final class JtlKit
     // Konto verbinden (Kit 1.20), Ausweis aus install.json
     public function account(): Account
     {
-        $cred = Account::credentials((new JsonFileStore($this->file('install.json')))->load(), $this->product);
+        $st = (new JsonFileStore($this->file('install.json')))->load();
+        $cred = Account::credentials($st, $this->product);
 
-        return (new AccountFiles($this->dataDir, $this->verifyDir !== '' ? $this->verifyDir : $this->dataDir))->account($cred, $this->post);
+        return (new AccountFiles($this->dataDir, $this->verifyDir !== '' ? $this->verifyDir : $this->dataDir))->account($cred, $this->post, waiting: Account::reports($st));
     }
 
     public function noticeReader(): NoticeReader

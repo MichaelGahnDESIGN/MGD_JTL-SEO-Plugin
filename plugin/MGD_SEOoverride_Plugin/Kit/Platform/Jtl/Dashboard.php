@@ -219,7 +219,7 @@ final class Dashboard
     private function accountHtml(): string
     {
         $st = $this->account?->status() ?? ['state' => 'none', 'name' => null];
-        $state = in_array($st['state'], ['connected', 'open', 'off'], true) ? $st['state'] : 'none';
+        $state = in_array($st['state'], ['connected', 'open', 'off', 'wait'], true) ? $st['state'] : 'none';
         $form = fn (string $do, string $label, bool $primary): string => '<form method="post" class="mgd-kit-inline">' . $this->guard->tokenInput()
             . '<input type="hidden" name="' . self::ACCOUNT_FIELD . '" value="' . $do . '"><button type="submit" class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '">' . Text::e($label) . '</button></form>';
         $link = static fn (string $url, string $label, bool $primary): string => '<a class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer">' . Text::e($label) . '</a>';
@@ -232,6 +232,7 @@ final class Dashboard
                 . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</div>'
                 . ($this->accountUrl !== '' ? '<p class="mgd-ui-wait" role="status">' . Text::e(AccountTexts::READY) . '</p>' : '<p class="mgd-ui-hint">' . Text::e(AccountTexts::HINT) . '</p>')],
             'off' => [AccountTexts::PILL_OFF, 'warn', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OFFLINE) . '</p>'],
+            'wait' => [AccountTexts::PILL_WAIT, '', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::NEED_KEY) . '</p>'],
             default => [AccountTexts::PILL_NONE, '', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::NEED_REPORT) . '</p>'],
         };
 

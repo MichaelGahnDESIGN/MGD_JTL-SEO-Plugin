@@ -2,6 +2,10 @@
 
 Alle relevanten Änderungen an MGD JTL SEO & PageSpeed werden hier dokumentiert.
 
+## [2.5.7] - 2026-12-12
+
+- Baukasten 1.23.0, Aufräumarbeiten. Bei JTL-Shop ändert sich nur die Baukasten-Nummer.
+
 ## [2.5.6] - 2026-12-07
 
 - Unter „Weitere Plugins“ taucht das SEO-Plugin nicht mehr selbst auf.

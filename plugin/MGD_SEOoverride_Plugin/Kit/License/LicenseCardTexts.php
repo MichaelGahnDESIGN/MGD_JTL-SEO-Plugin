@@ -32,6 +32,9 @@ final class LicenseCardTexts
     public const KEY_COPY = 'Schlüssel kopieren';
     public const KEY_COPIED = 'Der Schlüssel ist in der Zwischenablage.';
     public const PRO_SECTION = 'Pro-Lizenz';
+    // Pro buchen Knopf
+    public const BUY = 'Pro buchen';
+    public const BUY_HINT = 'Öffnet theme.michael-gahn.de in einem neuen Tab.';
     // Paket-Namen wie auf theme.michael-gahn.de
     public const PACKAGES = ['mgd-pro-all' => 'Alle Pro-Funktionen'];
 
