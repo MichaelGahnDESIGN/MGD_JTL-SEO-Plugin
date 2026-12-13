@@ -44,11 +44,15 @@ final class Setup
             $product = (string) ($o['product'] ?? Config::PRODUCT);
             $name = (string) ($o['name'] ?? Config::NAME);
 
-            return new JtlKit($product, $name, $version, $dir, Guard::forShop(), self::domain(),
+            $kit = new JtlKit($product, $name, $version, $dir, Guard::forShop(), self::domain(),
                 (string) ($o['catalogSlug'] ?? Config::CATALOG_SLUG), (string) ($o['repo'] ?? Config::REPO),
                 is_array($o['fallback'] ?? null) ? $o['fallback'] : [], ($o['licenseEnabled'] ?? false) === true,
                 self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product), verifyDir: self::verifyDir(),
                 ownPro: ($o['ownPro'] ?? false) === true);
+            // Pro-Add-on darf hier nachfragen (nur mit eingeschalteter Lizenz)
+            $kit->publishGate($pluginId);
+
+            return $kit;
         } catch (\Throwable) {
             return null;
         }

@@ -23,7 +23,9 @@ final class LicenseStatusView
         $copy = $d['hasToken'] ? '<p class="mgd-fk__btns"><button type="button" class="' . Text::e($btnClass) . '" data-mgd-fk-prokey>' . Text::e(LicenseCardTexts::KEY_COPY) . '</button>'
             . '<span class="mgd-fk__msg" role="status" aria-live="polite" data-mgd-fk-msg></span></p>' : '';
 
-        return $rows . $next . $copy;
+        $note = ($d['packageNote'] ?? '') !== '' ? '<p class="mgd-fk__next">' . Text::e($d['packageNote']) . '</p>' : '';
+
+        return $rows . $next . $note . $copy;
     }
 
     public static function forClient(\Plugin\MGD_SEOoverride_Plugin\Kit\License\LicenseClient $l, string $btnClass): string

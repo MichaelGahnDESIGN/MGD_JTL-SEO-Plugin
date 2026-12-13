@@ -22,6 +22,11 @@ final class JtlKit
 
     private ?InstallClient $install = null;
     private bool $installBuilt = false;
+    // Tagescheck (Kit 1.25.0), nur wenn das Plugin ihn einschaltet
+    private string $integritySku = '';
+    /** @var array<string,string> */
+    private array $integrityKeys = [];
+    private string $integrityDir = '';
 
     /**
      * @param \Closure(Guard,string,array):array{html:string,deliver:?string}|null $updates baut + ruft UpdatesPage::handle()
@@ -76,6 +81,47 @@ final class JtlKit
         return $this->install;
     }
 
+    /**
+     * Prüfsummen + Tagescheck einschalten. JTL hat keinen Cron > läuft im Backend beim Ping, höchstens 1x am Tag
+     * @param array<string,string> $keys kid => öffentlicher Schlüssel base64, fest im Plugin
+     */
+    public function setIntegrity(string $sku, array $keys, string $pluginDir): void
+    {
+        if (preg_match(\Plugin\MGD_SEOoverride_Plugin\Kit\License\ChecksumList::SKU_RE, $sku) === 1) {
+            $this->integritySku = $sku;
+            $this->integrityKeys = $keys;
+            $this->integrityDir = $pluginDir;
+        }
+    }
+
+    /**
+     * Pro-Add-ons (eigenes Plugin) fragen das freie Plugin über diese Brücke: $GLOBALS['mgd_kit_gate'][<PluginID>](<Berechtigung>): bool
+     * Namensräume sind je Plugin umgeschrieben, deshalb eine neutrale Funktion statt Klasse
+     */
+    public function publishGate(string $pluginId): void
+    {
+        if (!$this->licenseEnabled || preg_match('/^[A-Za-z0-9_]{3,60}$/D', $pluginId) !== 1) {
+            return;
+        }
+        $GLOBALS['mgd_kit_gate'][$pluginId] = fn (string $entitlement): bool => $this->license()->allows($entitlement);
+    }
+
+    // fälliger Tagescheck, wirft nie
+    private function dailyCheck(): void
+    {
+        try {
+            if ($this->integritySku === '' || !$this->licenseEnabled) {
+                return;
+            }
+            $check = new \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck($this->license(), new JsonFileStore($this->file('kit-integrity.json')),
+                $this->http ?? new CurlTransport('MGDKit/1.0 (jtl5)'), $this->integrityKeys);
+            if ($check->due()) {
+                $check->run($this->integritySku, $this->version, $this->integrityDir);
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     /** Bootstrap: installed/enabled/updated > true, Backend > false (max 1x am Tag). Nie im Frontend */
     public function ping(bool $force = false): void
     {
@@ -83,6 +129,7 @@ final class JtlKit
             $this->installClient()?->ping($force);
         } catch (\Throwable) {
         }
+        $this->dailyCheck();
     }
 
     /**
@@ -139,7 +186,15 @@ final class JtlKit
     {
         $on = $this->licenseEnabled;
 
-        return new LicenseClient($on ? ($this->post ?? new CurlPost('MGDKit/1.0 (jtl5)')) : null, new JsonFileStore($this->file('kit-license.json')), $on ? $this->domain : '', $on);
+        $client = new LicenseClient($on ? ($this->post ?? new CurlPost('MGDKit/1.0 (jtl5)')) : null, new JsonFileStore($this->file('kit-license.json')), $on ? $this->domain : '', $on);
+        if ($on && $this->integritySku !== '') {
+            // Dateien verändert > nur Pro aus
+            $state = new JsonFileStore($this->file('kit-integrity.json'));
+            $client->withIntegrity(static fn (): bool => \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::changedIn($state));
+            $client->withWatermark(\Plugin\MGD_SEOoverride_Plugin\Kit\License\Watermark::read($this->integrityDir)['hint'] ?? '');
+        }
+
+        return $client;
     }
 
     // Konto verbinden (Kit 1.20), Ausweis aus install.json
