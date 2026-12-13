@@ -7,6 +7,7 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{InstallClient, Settings, Store};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountTexts};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
+use Plugin\MGD_SEOoverride_Plugin\Kit\License\LicenseCardTexts;
 use Plugin\MGD_SEOoverride_Plugin\Kit\License\{FreeLicense, FreeLicenseTexts, FreeLicenseView, LicenseClient};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Support\Text;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\Look;
@@ -139,10 +140,12 @@ final class Dashboard
         $pro = $this->license !== null && $this->license->enabled();
         $req = ['url' => '', 'fields' => [], 'param' => self::KEY_FIELD, 'reply' => 'html', 'btn' => $btn, 'tokenName' => Guard::TOKEN_FIELD];
         $satz = $this->ownPro ? sprintf(FreeLicenseTexts::OWN_PRO, $this->pluginName) : FreeLicenseTexts::NO_PRO;
-        $out = FreeLicenseView::html($this->freeRows(), $this->domain, $req, $pro ? '' : $satz);
+        // Reihenfolge Kit 1.24: Dein Stand + Schlüsselfeld zuerst, Free-Lizenz eingeklappt danach
+        $out = '';
         if ($pro) {
-            $out .= self::section('license', 'Lizenz', LicenseStatusView::forClient($this->license, $btn) . LicenseView::html($this->license, $this->product, $this->guard));
+            $out .= self::section('license', LicenseCardTexts::CARD, LicenseStatusView::forClient($this->license, $btn) . LicenseView::html($this->license, $this->product, $this->guard));
         }
+        $out .= FreeLicenseView::html($this->freeRows(), $this->domain, $req, $pro ? '' : $satz);
 
         return $out . FreeLicenseView::script($req);
     }
@@ -213,7 +216,7 @@ final class Dashboard
         }
         $this->accountUrl = $r['url'];
 
-        return AccountTexts::READY;
+        return AccountTexts::STEP2;
     }
 
     private function accountHtml(): string
@@ -227,10 +230,13 @@ final class Dashboard
             'connected' => [AccountTexts::PILL_CONNECTED, 'ok', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::CONNECTED) . ' <strong>' . Text::e((string) ($st['name'] ?? '')) . '</strong></p>'
                 . '<p class="mgd-ui-acc__sub">' . Text::e(AccountTexts::LEAD_CONNECTED) . '</p>'
                 . '<div class="mgd-ui-actions">' . $link(Account::BASE . '/app/updates', AccountTexts::OPEN, true) . $form('disconnect', AccountTexts::DISCONNECT, false) . '</div>'],
-            'open' => [AccountTexts::PILL_OPEN, 'accent', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OPEN_TEXT) . '</p><div class="mgd-ui-actions">'
-                . ($this->accountUrl !== '' ? $link($this->accountUrl, AccountTexts::CONFIRM, true) : $form('connect', AccountTexts::CONNECT, true))
-                . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</div>'
-                . ($this->accountUrl !== '' ? '<p class="mgd-ui-wait" role="status">' . Text::e(AccountTexts::READY) . '</p>' : '<p class="mgd-ui-hint">' . Text::e(AccountTexts::HINT) . '</p>')],
+            'open' => [AccountTexts::PILL_OPEN, 'accent', $this->accountUrl !== ''
+                // Schritt 2: Hinweis oben, großer Knopf
+                ? '<div class="mgd-ui-step" role="status"><p class="mgd-ui-step__title">' . Text::e(AccountTexts::STEP2) . '</p><p class="mgd-ui-step__hint">' . Text::e(AccountTexts::STEP2_HINT) . '</p>'
+                    . '<div class="mgd-ui-actions">' . $link($this->accountUrl, AccountTexts::CONFIRM, true) . '</div></div>'
+                : '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OPEN_TEXT) . '</p><div class="mgd-ui-actions">'
+                    . $form('connect', AccountTexts::CONNECT, true) . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</div>'
+                    . '<p class="mgd-ui-hint">' . Text::e(AccountTexts::HINT) . '</p>'],
             'off' => [AccountTexts::PILL_OFF, 'warn', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OFFLINE) . '</p>'],
             'wait' => [AccountTexts::PILL_WAIT, '', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::NEED_KEY) . '</p>'],
             default => [AccountTexts::PILL_NONE, '', '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::NEED_REPORT) . '</p>'],
