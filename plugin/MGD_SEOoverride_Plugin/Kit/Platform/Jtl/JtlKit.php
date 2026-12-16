@@ -8,6 +8,7 @@ use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{CurlTransport, Factory, InstallCl
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountFiles};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
 use Plugin\MGD_SEOoverride_Plugin\Kit\License\{CurlPost, HttpPost, LicenseClient};
+use Plugin\MGD_SEOoverride_Plugin\Kit\Config\{ConfigService, ConfigTexts};
 
 // Alle Kit-Teile für ein JTL-Plugin an einer Stelle. Baut Setup::forShop(), Tests bauen direkt
 // Zustand im Datenordner (templates_c/<plugin>_update): install.json, state.json (Update-Client), kit-*.json
@@ -15,6 +16,7 @@ final class JtlKit
 {
     public const TAB_DASHBOARD = 'Übersicht';
     public const TAB_PLUGINS = 'Weitere Plugins';
+    public const TAB_CONFIG = 'Konfiguration';
     // Kopfsatz Tab Weitere Plugins (Kit 1.22), Freigabe offen
     public const PLUGINS_INTRO = 'Entdecke weitere Plugins von Michael Gahn DESIGN für deinen Shop.';
     public const PRODUCT_RE = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/D';
@@ -27,6 +29,10 @@ final class JtlKit
     /** @var array<string,string> */
     private array $integrityKeys = [];
     private string $integrityDir = '';
+    // Themes + Gratis-Plugins (Kit 1.32): Plugin-Ordner + templates/, Warnweg austauschbar (Tests)
+    private string $freeDir = '';
+    private string $templatesDir = '';
+    private ?\Closure $warn = null;
 
     /**
      * @param \Closure(Guard,string,array):array{html:string,deliver:?string}|null $updates baut + ruft UpdatesPage::handle()
@@ -51,6 +57,8 @@ final class JtlKit
         private readonly string $verifyDir = '',
         // Pro läuft über eigenen Reiter "Lizenzen" (Theme)
         private readonly bool $ownPro = false,
+        // wie oft das Plugin in tplugin steht (2 = Update läuft), null = nicht prüfen (Tests)
+        private readonly ?\Closure $pluginRows = null,
     ) {
         if (preg_match(self::PRODUCT_RE, $product) !== 1 || preg_match(self::VERSION_RE, $version) !== 1 || !is_dir($dataDir)) {
             throw new \InvalidArgumentException('Produkt, Version oder Datenordner ungültig.');
@@ -106,10 +114,109 @@ final class JtlKit
         $GLOBALS['mgd_kit_gate'][$pluginId] = fn (string $entitlement): bool => $this->license()->allows($entitlement);
     }
 
+    // Konfiguration sichern: baut den Service erst wenn gebraucht, JTL zeichnet alle Reiter in einem Aufruf > 1x merken
+    private ?\Closure $configFactory = null;
+    private int $configPluginId = 0;
+    /** @var array<string,?ConfigPage> je Produkt, pro Request */
+    private static array $configPages = [];
+
+    /** @param \Closure():?ConfigService $factory */
+    public function setConfig(\Closure $factory, int $pluginDbId): void
+    {
+        $this->configFactory = $factory;
+        $this->configPluginId = $pluginDbId;
+    }
+
+    /** null = Plugin hat keine Konfig-Sicherung. Ein abgeschicktes Formular wird dabei genau 1x abgearbeitet */
+    public function config(): ?ConfigPage
+    {
+        if (!array_key_exists($this->product, self::$configPages)) {
+            $page = null;
+            try {
+                $svc = $this->configFactory !== null ? ($this->configFactory)() : null;
+                if ($svc instanceof ConfigService) {
+                    $page = new ConfigPage($svc, $this->guard, $this->version, saved: static fn () => self::flushCache());
+                    $page->handle((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'), $_POST, $_FILES);
+                }
+            } catch (\Throwable) {
+                $page = null;
+            }
+            self::$configPages[$this->product] = $page;
+        }
+
+        return self::$configPages[$this->product];
+    }
+
+    /** Tab "Konfiguration" */
+    public function configPage(int $menuId = 0): string
+    {
+        try {
+            $page = $this->config();
+            $body = $page !== null ? $page->render($this->pluginName, $this->configPluginId, $menuId) : '<p>' . ConfigTexts::NONE . '</p>';
+
+            return Dashboard::frame(self::TAB_CONFIG, ConfigTexts::INTRO, $body);
+        } catch (\Throwable) {
+            return Dashboard::frame(self::TAB_CONFIG, '', '<p>Die Seite konnte gerade nicht geladen werden.</p>');
+        }
+    }
+
+    // Tests
+    public static function forgetConfig(): void
+    {
+        self::$configPages = [];
+    }
+
+    private static function flushCache(): void
+    {
+        if (class_exists('\JTL\Shop') && defined('CACHING_GROUP_PLUGIN') && defined('CACHING_GROUP_TEMPLATE')) {
+            \JTL\Shop::Container()->getCache()->flushTags([constant('CACHING_GROUP_PLUGIN'), constant('CACHING_GROUP_TEMPLATE')]);
+        }
+    }
+
+    /**
+     * Manipulationsschutz ohne Lizenz, macht Setup::forShop() von selbst. $warn fn(array{subject:string,body:string}): void nur für Tests
+     */
+    public function setFreeIntegrity(string $pluginDir, string $templatesDir = '', ?\Closure $warn = null): void
+    {
+        $this->freeDir = $pluginDir;
+        $this->templatesDir = $templatesDir;
+        $this->warn = $warn;
+    }
+
+    private function freeCheck(): void
+    {
+        $f = \Plugin\MGD_SEOoverride_Plugin\Kit\License\FreeIntegrity::class;
+        if ($this->freeDir === '' || !$f::applies($this->product)) {
+            return;
+        }
+        $targets = $f::targets($this->freeDir, $this->version, 'template-package', $this->templatesDir, 'template.xml');
+        $store = fn (int $i): JsonFileStore => new JsonFileStore($this->file($i === 0 ? 'kit-integrity.json' : 'kit-integrity-' . $i . '.json'));
+        $http = $this->http ?? new CurlTransport('MGDKit/1.0 (jtl5)');
+        if ((new \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck(null, $store(0), $http, $f::KEYS))->due()) {
+            $r = $f::run($targets, $this->product, $this->version, $store, $http);
+            if ($r['notify']) {
+                $m = $f::message($this->pluginName, $this->domain, $this->version, $r['changed']);
+                $this->warn !== null ? ($this->warn)($m) : AdminWarn::mail($m['subject'], $m['body']);
+            }
+        }
+        foreach (array_keys($targets) as $i) {
+            $s = $store($i)->load();
+            if (($s['integrity'] ?? '') === \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::CHANGED && ($s['version'] ?? '') === $this->version) {
+                AdminWarn::notice($this->product, $this->pluginName);
+                break;
+            }
+        }
+    }
+
     // fälliger Tagescheck, wirft nie
     private function dailyCheck(): void
     {
         try {
+            if ($this->integritySku === '' && !$this->licenseEnabled) {
+                $this->freeCheck();
+
+                return;
+            }
             if ($this->integritySku === '' || !$this->licenseEnabled) {
                 return;
             }
@@ -133,11 +240,15 @@ final class JtlKit
     }
 
     /**
-     * Bootstrap::uninstalled($deleteData): Eintrag auf der Plattform löschen (immer), Datenordner nur bei $deleteData leeren
+     * Bootstrap::uninstalled($deleteData): Eintrag auf der Plattform löschen, Datenordner nur bei $deleteData leeren
+     * Fehlgeschlagenes Update: JTL ruft das auch auf > dann gar nix anfassen
      * Wirft nie. true = Install-Client war da
      */
     public function uninstall(bool $deleteData = true): bool
     {
+        if ($this->updateRunning()) {
+            return false;
+        }
         $done = false;
         try {
             $c = $this->installClient();
@@ -162,6 +273,19 @@ final class JtlKit
         }
 
         return $done;
+    }
+
+    // normal deinstallieren = genau 1 Eintrag, alles andere (auch DB Fehler) > lieber behalten
+    private function updateRunning(): bool
+    {
+        if ($this->pluginRows === null) {
+            return false;
+        }
+        try {
+            return ($this->pluginRows)() !== 1;
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     public function media(): ?MediaCache

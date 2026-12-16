@@ -6,6 +6,7 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\AccountFiles;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\MediaCache;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Config\ConfigService;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Update\Factory as UpdateFactory;
 
 // Einstieg für JTL-Plugins (docs/plugin-baukasten/jtl.md). Ein Aufruf in Bootstrap oder adminmenu/*.php
@@ -19,6 +20,8 @@ final class Setup
     /**
      * Kit aus dem JTL-Plugin-Objekt. Werte kommen aus Config (Generator), $o überschreibt einzeln:
      * product, name, catalogSlug, repo, pluginId, dataFolder, fallback (list), licenseEnabled (bool), ownPro (bool, eigener Reiter Lizenzen)
+     * Konfiguration: configCatalog (Standard <Plugin>/config/optionen.json), configStore fn(string $snapDatei, OptionCatalog): ConfigStore
+     * (ohne = JTL Plugin-Einstellungen), configSanitize fn(array): ?array
      * @param array<string,mixed> $o
      */
     public static function forShop(object $plugin, array $o = []): ?JtlKit
@@ -44,11 +47,19 @@ final class Setup
             $product = (string) ($o['product'] ?? Config::PRODUCT);
             $name = (string) ($o['name'] ?? Config::NAME);
 
+            // cPluginID laut JTL, sonst findet das Zählen nix und es bleibt immer alles liegen
+            $jtlId = method_exists($plugin, 'getPluginID') ? (string) $plugin->getPluginID() : $pluginId;
+
             $kit = new JtlKit($product, $name, $version, $dir, Guard::forShop(), self::domain(),
                 (string) ($o['catalogSlug'] ?? Config::CATALOG_SLUG), (string) ($o['repo'] ?? Config::REPO),
                 is_array($o['fallback'] ?? null) ? $o['fallback'] : [], ($o['licenseEnabled'] ?? false) === true,
-                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version), media: self::media($product), verifyDir: self::verifyDir(),
-                ownPro: ($o['ownPro'] ?? false) === true);
+                self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version,
+                    static function (string $url) use (&$kit): ?string { return $kit?->installClient()?->downloadKey($url); }), media: self::media($product), verifyDir: self::verifyDir(),
+                ownPro: ($o['ownPro'] ?? false) === true, pluginRows: self::pluginRows($jtlId));
+            self::config($kit, $plugin, $o, $base, $dir, $product);
+            if ($base !== '' && self::isBackend()) {
+                $kit->setFreeIntegrity($base, defined('PFAD_ROOT') ? constant('PFAD_ROOT') . 'templates' : '');
+            }
             // Pro-Add-on darf hier nachfragen (nur mit eingeschalteter Lizenz)
             $kit->publishGate($pluginId);
 
@@ -58,25 +69,86 @@ final class Setup
         }
     }
 
-    /** Tab ausgeben (adminmenu/*.php oder Bootstrap::renderAdminMenuTab). null = nicht unser Tab */
-    public static function renderTab(?JtlKit $kit, string $tabName): ?string
+    /**
+     * Zählt die tplugin Einträge vom Plugin (für uninstall), wirft wenn keine DB da ist
+     * @param ?object $db JTL\DB\DbInterface, null = vom Shop
+     * @return \Closure():int
+     */
+    public static function pluginRows(string $pluginId, ?object $db = null): \Closure
     {
-        if ($tabName !== JtlKit::TAB_DASHBOARD && $tabName !== JtlKit::TAB_PLUGINS) {
+        return static fn (): int => count(($db ?? \JTL\Shop::Container()->getDB())
+            ->getObjects('SELECT kPlugin FROM tplugin WHERE cPluginID = :pid', ['pid' => $pluginId]));
+    }
+
+    /** Tab ausgeben (adminmenu/*.php oder Bootstrap::renderAdminMenuTab). null = nicht unser Tab */
+    public static function renderTab(?JtlKit $kit, string $tabName, int $menuId = 0): ?string
+    {
+        if ($tabName !== JtlKit::TAB_DASHBOARD && $tabName !== JtlKit::TAB_PLUGINS && $tabName !== JtlKit::TAB_CONFIG) {
             return null;
         }
         if ($kit === null) {
             return '<p>Dieser Bereich kann gerade nicht angezeigt werden. Der Shop läuft normal weiter.</p>';
         }
         if ($tabName === JtlKit::TAB_PLUGINS) {
-            return $kit->recommendationsPage();
+            return self::keepTab($kit->recommendationsPage(), $tabName);
+        }
+        if ($tabName === JtlKit::TAB_CONFIG) {
+            return self::keepTab($kit->configPage($menuId), $tabName);
         }
         $method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
-        $out = $kit->page($method, $method === 'POST' ? $_POST : [], gmdate('Y-m-d'));
+        // GET: nur das Frisch-Flag der Verbinden-Abfrage durchreichen, Aktionen gehen weiter nur per POST + Token
+        $in = $method === 'POST' ? $_POST : (($_GET['mgd_acc_fresh'] ?? null) === '1' ? ['mgd_acc_fresh' => '1'] : []);
+        $out = $kit->page($method, $in, gmdate('Y-m-d'));
         if ($out['deliver'] !== null) {
             self::sendZip($out['deliver']);
         }
 
-        return $out['html'];
+        return self::keepTab($out['html'], $tabName);
+    }
+
+    /*
+     * Jedes POST-Formular schickt den Reiter mit (cPluginTab, liest JTL im PluginController)
+     * sonst öffnet JTL nach dem Absenden den ersten Reiter > Meldung + "Bestätigen" unsichtbar (Befund Michael 15.12., Konto verbinden)
+     */
+    public static function keepTab(string $html, string $tabName): string
+    {
+        if ($html === '' || $tabName === '') {
+            return $html;
+        }
+        $field = '<input type="hidden" name="cPluginTab" value="' . htmlspecialchars($tabName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
+
+        return (string) preg_replace_callback(
+            '#<form\b[^>]*\bmethod=(["\']?)post\1[^>]*>#i',
+            static fn (array $m): string => str_contains($m[0], 'method="dialog"') ? $m[0] : $m[0] . $field,
+            $html
+        );
+    }
+
+    // Konfiguration nur mit Katalog-Datei, Speicher eigener oder JTL Plugin-Einstellungen
+    private static function config(JtlKit $kit, object $plugin, array $o, string $base, string $dir, string $product): void
+    {
+        $file = is_string($o['configCatalog'] ?? null) ? $o['configCatalog'] : $base . '/config/optionen.json';
+        if (!is_file($file)) {
+            return;
+        }
+        $pluginDbId = method_exists($plugin, 'getID') ? (int) $plugin->getID() : 0;
+        $kit->setConfig(static function () use ($kit, $o, $file, $dir, $product, $pluginDbId): ?ConfigService {
+            $cat = ConfigService::catalogFrom($file, $product);
+            if ($cat === null) {
+                return null;
+            }
+            $snaps = $dir . '/kit-config-snaps.json';
+            if (($o['configStore'] ?? null) instanceof \Closure) {
+                $store = ($o['configStore'])($snaps, $cat);
+            } elseif ($pluginDbId > 0 && class_exists('\JTL\Shop')) {
+                $store = new ConfigStoreJtl(\JTL\Shop::Container()->getDB(), $pluginDbId, $cat, $snaps);
+            } else {
+                return null;
+            }
+            $sanitize = ($o['configSanitize'] ?? null) instanceof \Closure ? $o['configSanitize'] : null;
+
+            return new ConfigService($cat, $store, static fn (string $e): bool => $kit->license()->allows($e), $sanitize);
+        }, $pluginDbId);
     }
 
     // Befund Pilot ai-kennzeichnung: alter Update-Client lag in templates_c/mgd-update-client/<PluginID>
@@ -254,13 +326,13 @@ final class Setup
     }
 
     /** vorhandener Update-Client (signiert, sonst einfacher Modus), Install-Schalter steht im eigenen Bereich */
-    private static function updates(string $rootKeys, string $dir, string $product, string $name, string $version): \Closure
+    private static function updates(string $rootKeys, string $dir, string $product, string $name, string $version, ?\Closure $downloadKey = null): \Closure
     {
-        return static function (Guard $g, string $method, array $post) use ($rootKeys, $dir, $product, $name, $version): array {
+        return static function (Guard $g, string $method, array $post) use ($rootKeys, $dir, $product, $name, $version, $downloadKey): array {
             $page = UpdateFactory::page($rootKeys, $dir, $product, 'free', $name, $version, self::domain(),
                 defined('APPLICATION_VERSION') ? (string) constant('APPLICATION_VERSION') : '',
                 static fn (): bool => $g->postValid($method, $post), static fn (): bool => $g->canManage(), $g->tokenInput(),
-                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', null);
+                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', null, $downloadKey);
 
             return $page->handle($method, $post);
         };

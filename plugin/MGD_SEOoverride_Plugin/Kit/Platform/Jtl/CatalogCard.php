@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 
+use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\Recommendations;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Support\Text;
 
 // eine Karte Weitere Plugins JTL + Inhalt fürn Details-Dialog (template, kein Skript)
@@ -42,15 +43,16 @@ final class CatalogCard
             . RecommendationsView::icon($it, 'mgd-kit-catalog__card-icon', 78)
             . ($it['version'] !== '' ? '<span class="mgd-kit-catalog__version">v' . Text::e((string) $it['version']) . '</span>' : '')
             . '</div><div class="mgd-kit-catalog__card-body"><div class="mgd-kit-catalog__card-heading"><h4>' . Text::e($name) . '</h4>'
-            . '<span class="mgd-kit-catalog__price">' . ($free ? 'Kostenlos' : 'Kostenpflichtig') . '</span></div>'
+            . '<span class="mgd-kit-catalog__price">' . Text::e(Recommendations::priceLabel($it)) . '</span></div>'
             . '<p class="mgd-kit-catalog__description">' . Text::e((string) $it['description']) . '</p>'
             . ($li !== '' ? '<ul class="mgd-kit-catalog__features">' . $li . '</ul>' : '')
             . self::status($it)
+            . Recommendations::pills($it)
             . '<div class="mgd-kit-catalog__actions"><a class="mgd-kit-catalog__details" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer" data-details="' . Text::e($did) . '" data-title="' . Text::e($name)
             . '" aria-label="' . Text::e('Details zu ' . $name) . '">Details <span aria-hidden="true">↗</span></a>'
             . '<a class="mgd-kit-catalog__button" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer" aria-label="' . Text::e($name . ' ansehen (neuer Tab)') . '">Ansehen</a></div></div>'
             . '<template id="' . Text::e($did) . '"><p>' . Text::e((string) $it['description']) . '</p>' . ($li !== '' ? '<ul>' . $li . '</ul>' : '')
-            . '<p>' . ($free ? 'Kostenlos erhältlich.' : 'Kostenpflichtige Erweiterung. Informationen und Konditionen findest du beim Anbieter.') . '</p>'
+            . '<p>' . (($it['kind'] ?? 'plugin') === 'theme' ? 'Theme für deinen Shop. Mehr dazu auf der Detailseite.' : ($free ? 'Kostenlos erhältlich.' : 'Kostenpflichtige Erweiterung. Informationen und Konditionen findest du beim Anbieter.')) . '</p>'
             . '<a class="mgd-kit-catalog__button" href="' . Text::e($url) . '" target="_blank" rel="noopener noreferrer">Mehr erfahren <span class="mgd-kit-catalog__sr">(neuer Tab)</span></a></template>'
             . '</article>';
     }

@@ -15,6 +15,7 @@ final class UpdateClient
 {
     private const STALE_TOLERANCE = 300;
     private const MAX_RESPONSE = 1048576;
+    public const NEEDS_LICENSE = 'Lizenz nötig: Für dieses Update braucht der Shop eine gültige Lizenz. Prüfe deine Lizenz und ob „Installation melden“ eingeschaltet ist.';
 
     /** @var callable():int */
     private $clock;
@@ -25,6 +26,8 @@ final class UpdateClient
         private readonly LicenseProvider $license,
         private readonly StateStore $state,
         ?callable $clock = null,
+        // gibt für unsere Download-Adresse den Installations-Schlüssel, sonst null
+        private readonly ?\Closure $downloadKey = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -70,9 +73,20 @@ final class UpdateClient
             throw new UpdateException('Quarantäne-Ordner nicht anlegbar.');
         }
         $part = $dir . '/' . bin2hex(random_bytes(8)) . '.part';
-        $res = $this->http->download($r->downloadUrl, [], $part, (int) $pkg['size']);
+        $headers = [];
+        if (self::isPlatformUrl($r->downloadUrl)) {
+            $key = $this->downloadKey === null ? null : ($this->downloadKey)($r->downloadUrl);
+            if (!is_string($key) || $key === '') {
+                throw new UpdateException(self::NEEDS_LICENSE);
+            }
+            $headers = ['Authorization' => 'Bearer ' . $key];
+        }
+        $res = $this->http->download($r->downloadUrl, $headers, $part, (int) $pkg['size']);
         if ($res->status !== 200) {
             @unlink($part);
+            if ($headers !== [] && ($res->status === 401 || $res->status === 403)) {
+                throw new UpdateException(self::NEEDS_LICENSE);
+            }
             throw new UpdateException('Download fehlgeschlagen (HTTP ' . $res->status . ').');
         }
         try {
@@ -147,8 +161,8 @@ final class UpdateClient
             && is_int($size) && $size > 0 && $size <= 52428800
             && is_string($sha) && preg_match('/^[a-f0-9]{64}$/', $sha) === 1
             && is_string($root) && preg_match('/^[A-Za-z0-9_.-]{1,80}$/', $root) === 1
-            && is_string($dl) && $this->downloadUrlAllowed($dl)
-            && str_starts_with((string) parse_url($dl, PHP_URL_PATH), '/MichaelGahnDESIGN/');
+            && is_string($dl) && ((($d['private'] ?? false) === true && self::isPlatformUrl($dl))
+                || ($this->downloadUrlAllowed($dl) && str_starts_with((string) parse_url($dl, PHP_URL_PATH), '/MichaelGahnDESIGN/')));
         if (!$ok) {
             throw new UpdateException('Update-Datei ist ungültig.');
         }
@@ -319,6 +333,13 @@ final class UpdateClient
         }
 
         return $m;
+    }
+
+    private static function isPlatformUrl(string $url): bool
+    {
+        $p = ClientConfig::DEFAULT_BASE_URL . '/download/';
+
+        return str_starts_with($url, $p) && preg_match('/^[a-z0-9-]{1,80}$/D', substr($url, strlen($p))) === 1;
     }
 
     private function centralUrl(string $url): bool

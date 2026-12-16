@@ -65,3 +65,9 @@
 /* Konto-Karte Knöpfe nebeneinander */
 .mgd-kit-jtl .mgd-kit-inline { display: inline-block; margin: 0; }
 .mgd-kit-jtl .mgd-kit-actions .btn { margin: 0 .5rem .5rem 0; }
+/* JTL Knöpfe in MGD-Farben, blau war zu blass (2,6:1) */
+.mgd-kit-jtl .btn.btn-primary { background: var(--mgd-ui-accent); border-color: var(--mgd-ui-accent); color: var(--mgd-ui-on-accent); }
+.mgd-kit-jtl .btn.btn-primary:hover { background: var(--mgd-ui-accent-hover); border-color: var(--mgd-ui-accent-hover); color: var(--mgd-ui-on-accent); }
+.mgd-kit-jtl .btn.btn-default, .mgd-kit-jtl .btn.btn-outline-primary { background: var(--mgd-ui-bg); border-color: var(--mgd-ui-border-strong); color: var(--mgd-ui-heading); }
+/*Installations-ID sonst pink*/
+.mgd-kit-jtl code { color: var(--mgd-ui-text); background: var(--mgd-ui-surface); padding: 1px 5px; border-radius: 4px; }

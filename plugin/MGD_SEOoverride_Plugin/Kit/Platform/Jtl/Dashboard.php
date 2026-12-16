@@ -55,6 +55,8 @@ final class Dashboard
     public const ACCOUNT_FIELD = 'mgd_kit_account';
     // nach erfolgreichem Verbinden: Link mit Einmal-Code, nur in dieser Antwort
     private string $accountUrl = '';
+    // Abfrage nach dem Bestätigen (?mgd_acc_fresh=1): Stand frisch vom Server, nicht 60 s altes "offen" aus dem Zwischenspeicher
+    private bool $accFresh = false;
 
     /**
      * @param array<string,mixed> $post
@@ -73,6 +75,7 @@ final class Dashboard
         if ($this->colorFile !== '' && ColorPicker::handle($method, $post, $this->guard, $this->colorFile)) {
             return ['html' => '', 'deliver' => null];
         }
+        $this->accFresh = $method === 'GET' && ($post['mgd_acc_fresh'] ?? null) === '1';
         $msg = $this->installAction($method, $post) ?? $this->accountAction($method, $post) ?? $this->licenseAction($method, $post) ?? '';
         $upd = $this->updatesHtml($method, $post);
         if ($upd['deliver'] !== null) {
@@ -221,7 +224,7 @@ final class Dashboard
 
     private function accountHtml(): string
     {
-        $st = $this->account?->status() ?? ['state' => 'none', 'name' => null];
+        $st = $this->account?->status($this->accFresh) ?? ['state' => 'none', 'name' => null];
         $state = in_array($st['state'], ['connected', 'open', 'off', 'wait'], true) ? $st['state'] : 'none';
         $form = fn (string $do, string $label, bool $primary): string => '<form method="post" class="mgd-kit-inline">' . $this->guard->tokenInput()
             . '<input type="hidden" name="' . self::ACCOUNT_FIELD . '" value="' . $do . '"><button type="submit" class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '">' . Text::e($label) . '</button></form>';
@@ -233,7 +236,7 @@ final class Dashboard
             'open' => [AccountTexts::PILL_OPEN, 'accent', $this->accountUrl !== ''
                 // Schritt 2: Hinweis oben, großer Knopf
                 ? '<div class="mgd-ui-step" role="status"><p class="mgd-ui-step__title">' . Text::e(AccountTexts::STEP2) . '</p><p class="mgd-ui-step__hint">' . Text::e(AccountTexts::STEP2_HINT) . '</p>'
-                    . '<div class="mgd-ui-actions">' . $link($this->accountUrl, AccountTexts::CONFIRM, true) . '</div></div>'
+                    . '<div class="mgd-ui-actions">' . str_replace('<a ', '<a data-mgd-acc-confirm ', $link($this->accountUrl, AccountTexts::CONFIRM, true)) . '</div></div>' . self::accountWatch()
                 : '<p class="mgd-ui-acc__lead">' . Text::e(AccountTexts::OPEN_TEXT) . '</p><div class="mgd-ui-actions">'
                     . $form('connect', AccountTexts::CONNECT, true) . $link(Account::BASE . '/registrieren', AccountTexts::REGISTER, false) . '</div>'
                     . '<p class="mgd-ui-hint">' . Text::e(AccountTexts::HINT) . '</p>'],
@@ -246,6 +249,34 @@ final class Dashboard
             . '<div class="mgd-ui-acc__icon" aria-hidden="true">' . Look::linkIcon() . '</div><div class="mgd-ui-acc__body"><div class="mgd-ui-acc__top">'
             . '<h2 id="mgd-kit-h-account">' . Text::e(AccountTexts::TITLE) . '</h2><span class="mgd-ui-pill' . ($tone !== '' ? ' mgd-ui-pill--' . $tone : '') . '">' . Text::e($pill) . '</span></div>'
             . $body . '</div></section>';
+    }
+
+    /*
+     * Nach "Bestätigen": Tab selbst öffnen, man bleibt auf dieser Seite. Alle 5 s die eigene Seite holen (JTL hat keinen Ajax-Weg)
+     * verbunden > Karte tauschen + Fenster mit grünem Haken, Tab zu ohne Verbindung oder 10 Min um > Upsi (wie WP)
+     */
+    private static function accountWatch(): string
+    {
+        $mark = static fn (string $bg, string $path): string => '<span style="flex:0 0 40px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:' . $bg . ';color:#fff" aria-hidden="true">'
+            . '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="' . $path . '"/></svg></span>';
+        $box = static fn (string $id, string $title, string $mark, string $text, string $btns): string => '<dialog id="' . $id . '" class="mgd-ui mgd-kit-acc-dialog" aria-labelledby="' . $id . '-t" style="max-width:440px;border:0;border-radius:14px;padding:22px">'
+            . '<div style="display:flex;gap:14px;align-items:flex-start">' . $mark . '<div><h2 id="' . $id . '-t" style="margin:0 0 6px;font-size:18px">' . Text::e($title) . '</h2><p style="margin:0">' . Text::e($text) . '</p></div></div>'
+            . '<div class="mgd-ui-actions" style="margin-top:16px;justify-content:flex-end">' . $btns . '</div></dialog>';
+        $close = '<form method="dialog" style="display:inline"><button type="submit" class="btn mgd-ui-btn">Schließen</button></form>';
+
+        return $box('mgd-acc-ok', 'Erfolgreich verbunden', $mark('var(--mgd-ui-success,#15803d)', 'M5 12.5l4.5 4.5L19 7.5'), 'Dieser Shop ist jetzt mit deinem Konto verbunden. Updates und deine Lizenzen laufen ab sofort darüber.',
+                '<form method="dialog" style="display:inline"><button type="submit" class="btn mgd-ui-btn mgd-ui-btn--primary" autofocus>Alles klar</button></form>')
+            . $box('mgd-acc-fail', 'Nicht verbunden', $mark('#ce1517', 'M12 7v6M12 17h.01'), 'Upsi, da ist was schief gelaufen, versuche es noch einmal.',
+                $close . '<button type="button" class="btn mgd-ui-btn mgd-ui-btn--primary" data-mgd-acc-retry>Noch einmal verbinden</button>')
+            . '<script>(function(){var a=document.querySelector("[data-mgd-acc-confirm]"),ok=document.getElementById("mgd-acc-ok"),no=document.getElementById("mgd-acc-fail");if(!a||!ok||!no)return;document.body.appendChild(ok);document.body.appendChild(no);'
+            . 'var r=no.querySelector("[data-mgd-acc-retry]");if(r)r.addEventListener("click",function(){location.replace(location.href.split("#")[0]);});'
+            . 'function show(d){if(d.showModal&&!d.open)d.showModal();}'
+            . 'a.addEventListener("click",function(e){e.preventDefault();var w=null;try{w=window.open(a.href,"mgd_acc_tab");if(w)w.opener=null;}catch(x){w=null;}if(!w)window.open(a.href,"_blank","noopener");'
+            . 'a.hidden=true;var start=Date.now(),last=false,t=setInterval(tick,5000);window.addEventListener("focus",function f(){window.removeEventListener("focus",f);tick();});'
+            . 'function tick(){if(!t)return;var q=new URL(location.href.split("#")[0]);q.searchParams.set("mgd_acc_fresh","1");fetch(q.toString(),{credentials:"same-origin",cache:"no-store"}).then(function(x){return x.text();}).then(function(h){'
+            . 'if(h.indexOf("mgd-ui-acc--connected")>-1){clearInterval(t);t=null;try{var n=new DOMParser().parseFromString(h,"text/html").querySelector(".mgd-ui-acc"),o=document.querySelector(".mgd-ui-acc");if(n&&o)o.replaceWith(n);}catch(y){}show(ok);return;}'
+            . 'if(last||Date.now()-start>600000){clearInterval(t);t=null;show(no);return;}if(w&&w.closed){last=true;setTimeout(tick,1500);}}).catch(function(){});}'
+            . '});})();</script>';
     }
 
     private function licenseAction(string $method, array $post): ?string
