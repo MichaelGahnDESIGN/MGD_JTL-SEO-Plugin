@@ -77,6 +77,9 @@ final class JtlKit
             $this->installBuilt = true;
             try {
                 $store = new JsonFileStore($this->file('install.json'));
+                // Befund vom Manipulationsschutz geht beim Update-Check mit (nur ok/verändert + Dateinamen)
+                \Plugin\MGD_SEOoverride_Plugin\Kit\Install\IntegrityReport::provide($this->product, fn (string $v): ?array => \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::reportAll(
+                    array_map(fn (string $n): JsonFileStore => new JsonFileStore($this->file($n)), ['kit-integrity.json', 'kit-integrity-1.json', 'kit-integrity-2.json']), $v, time()));
                 // gleiche Datei wie Install\Platform\Jtl::client, Transport nur für Tests austauschbar
                 $this->install = $this->http !== null
                     ? new InstallClient($this->http, $store, $this->product, 'jtl5', $this->version, $this->domain)
@@ -220,10 +223,19 @@ final class JtlKit
             if ($this->integritySku === '' || !$this->licenseEnabled) {
                 return;
             }
-            $check = new \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck($this->license(), new JsonFileStore($this->file('kit-integrity.json')),
+            $store = new JsonFileStore($this->file('kit-integrity.json'));
+            $check = new \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck($this->license(), $store,
                 $this->http ?? new CurlTransport('MGDKit/1.0 (jtl5)'), $this->integrityKeys);
             if ($check->due()) {
-                $check->run($this->integritySku, $this->version, $this->integrityDir);
+                $r = $check->run($this->integritySku, $this->version, $this->integrityDir);
+                // Befund > einmal Mail, wie bei den Gratis-Plugins
+                if ($r['notify']) {
+                    $m = \Plugin\MGD_SEOoverride_Plugin\Kit\License\FreeIntegrity::message($this->pluginName, $this->domain, $this->version, $r['changed']);
+                    $this->warn !== null ? ($this->warn)($m) : AdminWarn::mail($m['subject'], $m['body']);
+                }
+            }
+            if (\Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::changedIn($store)) {
+                AdminWarn::notice($this->product, $this->pluginName);
             }
         } catch (\Throwable) {
         }

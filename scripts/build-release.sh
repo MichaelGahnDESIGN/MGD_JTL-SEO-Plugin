@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-2.5.10}"
+VERSION="${1:-2.5.11}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/release"
 PLUGIN="$ROOT/plugin/MGD_SEOoverride_Plugin"
