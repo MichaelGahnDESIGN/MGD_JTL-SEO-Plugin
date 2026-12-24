@@ -1,15 +1,26 @@
-PROJECT LICENSE NOTICE
-======================
+MGD-Lizenzvertrag (Kurzfassung) – Entwurf, anwaltlich zu prüfen
 
-Copyright (C) 2026 Michael Gahn DESIGN
-Website: https://Michael-Gahn.de
-SPDX-License-Identifier: GPL-3.0-or-later
+MGD JTL-SEO
+Copyright (c) 2026 Michael Gahn DESIGN. Alle Rechte vorbehalten.
 
-This project is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or any later version.
+Dieses Produkt ist proprietär. Es gilt der MGD-Lizenzvertrag:
+https://theme.michael-gahn.de/lizenzvertrag  (Version lizenzvertrag-v0-entwurf)
 
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+Kurz gesagt:
+- Du darfst das Produkt kostenlos installieren und nutzen, privat und geschäftlich,
+  in eigenen und in betreuten Kunden-Shops (Anzahl Domains laut Konto).
+- Du darfst es für den Eigengebrauch anpassen. Veränderte Fassungen weitergeben ist nicht erlaubt.
+- Kopieren, Weitergabe (auch gewerblich), Vermietung und Weiterverkauf sind nicht erlaubt.
+  Ausnahme: Agentur-Lizenz mit domain-gebundenen Kundenschlüsseln.
+- Hinweise auf Michael Gahn DESIGN, Urheberrechtsvermerke, michael-gahn.de und
+  theme.michael-gahn.de dürfen nicht entfernt oder verändert werden.
+- Updates und Support gibt es über das Konto (Nutzungsbedingungen); die kostenlosen
+  Funktionen laufen auch ohne Konto weiter.
+- Fremdcode und Fremdbibliotheken behalten ihre eigene Lizenz (THIRD-PARTY.md, LICENSE-*.txt).
+- Gesetzliche Rechte (z. B. §§ 69d, 69e UrhG) bleiben unberührt.
 
-The complete GNU GPL v3 text is available at:
-https://www.gnu.org/licenses/gpl-3.0.txt
+Bis zur Veröffentlichung des Lizenzvertrags gilt der bisherige Lizenzhinweis dieses Produkts.
 
-A copy of the full license text should accompany redistributed release packages.
+Lizenzwechsel: Bis einschließlich Version 2.5.10 stand dieses Produkt unter der GPL (Text: LICENSE-GPL-bis-v2.5.10.txt).
+Alle bereits veröffentlichten GPL-Versionen bleiben für alle, die sie erhalten haben, unverändert GPL.
+Der MGD-Lizenzvertrag gilt ab der nächsten Hauptversion (3.0.0).
