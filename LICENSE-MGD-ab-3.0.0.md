@@ -21,6 +21,6 @@ Kurz gesagt:
 
 
 VORSCHAU, gilt erst ab Hauptversion 3.0.0 (noch nicht in Kraft).
-Bis einschließlich Version 2.5.10 stand dieses Produkt unter der GPL (Text: Datei LICENSE).
+Alle Versionen vor 3.0.0 stehen unter der GPL (Text: Datei LICENSE).
 Alle bereits veröffentlichten GPL-Versionen bleiben für alle, die sie erhalten haben, unverändert GPL.
 Der MGD-Lizenzvertrag gilt ab der nächsten Hauptversion (3.0.0).
