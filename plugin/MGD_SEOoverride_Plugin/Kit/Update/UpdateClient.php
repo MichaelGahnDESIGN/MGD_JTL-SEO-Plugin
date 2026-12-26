@@ -28,6 +28,8 @@ final class UpdateClient
         ?callable $clock = null,
         // gibt für unsere Download-Adresse den Installations-Schlüssel, sonst null
         private readonly ?\Closure $downloadKey = null,
+        // Wasserzeichen-ZIP prüfen: (Datei, Antwort-Kopfzeilen, Original-SHA-256 aus dem Manifest, Version) => bool. null = Client kennt das Zeichen nicht, Dienst liefert das Original
+        private readonly ?\Closure $markVerify = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -80,6 +82,9 @@ final class UpdateClient
                 throw new UpdateException(self::NEEDS_LICENSE);
             }
             $headers = ['Authorization' => 'Bearer ' . $key];
+            if ($this->markVerify !== null) {
+                $headers['X-MGD-Mark'] = '1';
+            }
         }
         $res = $this->http->download($r->downloadUrl, $headers, $part, (int) $pkg['size']);
         if ($res->status !== 200) {
@@ -90,6 +95,14 @@ final class UpdateClient
             throw new UpdateException('Download fehlgeschlagen (HTTP ' . $res->status . ').');
         }
         try {
+            // Wasserzeichen-ZIP: signierte Bindung an die Original-Prüfsumme, danach Größe/SHA des markierten ZIPs prüfen
+            if ($this->markVerify !== null && isset($res->headers['x-mgd-mark-sig'])) {
+                if (!($this->markVerify)($part, $res->headers, (string) $pkg['sha256'], (string) ($r->manifest['version'] ?? ''))) {
+                    throw new UpdateException('SHA-256 stimmt nicht mit dem Manifest überein.');
+                }
+                clearstatcache(true, $part);
+                $pkg = ['size' => (int) filesize($part), 'sha256' => (string) hash_file('sha256', $part)] + $pkg;
+            }
             PackageInspector::inspect($part, $pkg, $this->cfg->requiredFiles);
         } catch (UpdateException $e) {
             @unlink($part);

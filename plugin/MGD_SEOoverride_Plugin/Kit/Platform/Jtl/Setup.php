@@ -332,7 +332,9 @@ final class Setup
             $page = UpdateFactory::page($rootKeys, $dir, $product, 'free', $name, $version, self::domain(),
                 defined('APPLICATION_VERSION') ? (string) constant('APPLICATION_VERSION') : '',
                 static fn (): bool => $g->postValid($method, $post), static fn (): bool => $g->canManage(), $g->tokenInput(),
-                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', null, $downloadKey);
+                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', null, $downloadKey,
+                // Wasserzeichen-ZIP (Kit 1.34): feste Schlüssel im Plugin, nie vom Server
+                static fn (string $file, array $h, string $origSha, string $ver): bool => \Plugin\MGD_SEOoverride_Plugin\Kit\License\MarkedZip::verify($file, $product, $ver, $origSha, $h));
 
             return $page->handle($method, $post);
         };

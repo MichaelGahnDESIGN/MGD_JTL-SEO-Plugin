@@ -11,6 +11,9 @@ final class CurlHttpClient implements HttpClient
 {
     public const MAX_REDIRECTS = 3;
 
+    /** @var array<string,string> Kopfzeilen der letzten Antwort (Wasserzeichen-Prüfdaten) */
+    private array $lastHeaders = [];
+
     /** @param list<string> $allowedHosts exakte Hostnamen (klein) */
     public function __construct(private readonly array $allowedHosts, private readonly string $userAgent, private readonly int $timeout = 20)
     {
@@ -43,7 +46,7 @@ final class CurlHttpClient implements HttpClient
             @unlink($targetFile);
         }
 
-        return new HttpResponse($status);
+        return new HttpResponse($status, '', $status === 200 ? $this->lastHeaders : []);
     }
 
     public function isAllowed(string $url): bool
@@ -67,6 +70,8 @@ final class CurlHttpClient implements HttpClient
             }
             $loc = null;
             $got = 0;
+            $this->lastHeaders = [];
+            $seen = [];
             $ch = curl_init($url);
             $h = [];
             foreach ($headers as $k => $v) {
@@ -82,7 +87,10 @@ final class CurlHttpClient implements HttpClient
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-                CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$loc): int {
+                CURLOPT_HEADERFUNCTION => static function ($c, string $line) use (&$loc, &$seen): int {
+                    if (preg_match('/^(x-mgd-[a-z0-9-]+|x-checksum-sha256):\s*([^\r\n]{1,400})/i', $line, $m) === 1) {
+                        $seen[strtolower($m[1])] = trim($m[2]);
+                    }
                     if (stripos($line, 'location:') === 0) {
                         $loc = trim(substr($line, 9));
                     }
@@ -114,6 +122,7 @@ final class CurlHttpClient implements HttpClient
                 $url = $next;
                 continue;
             }
+            $this->lastHeaders = $seen;
             if ($ok === false && $errno !== 0) {
                 throw new UpdateException($errno === CURLE_WRITE_ERROR ? 'Antwort zu groß.' : 'Verbindung fehlgeschlagen (Code ' . $errno . ').');
             }
