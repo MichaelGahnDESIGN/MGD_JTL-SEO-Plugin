@@ -18,6 +18,8 @@ done
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$PLUGIN" "$STAGE/"
+# Lizenz gehört ins Paket (GPL verlangt das, der Baukasten liest sie dort)
+cp "$ROOT/LICENSE" "$STAGE/MGD_SEOoverride_Plugin/LICENSE"
 find "$STAGE" \( -name '.DS_Store' -o -name '._*' \) -exec rm -f {} +
 find "$STAGE/MGD_SEOoverride_Plugin" -type d -exec chmod 755 {} +
 find "$STAGE/MGD_SEOoverride_Plugin" -type f -exec chmod 644 {} +
