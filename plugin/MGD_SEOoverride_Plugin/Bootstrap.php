@@ -17,7 +17,7 @@ final class Bootstrap extends Bootstrapper
         Setup::answerVerify();
 
         if (!Shop::isFrontend()) {
-            // Installation melden: max 1x am Tag, nur im Admin
+            // Automatische Updates: max 1x am Tag, nur im Admin
             if (Setup::isBackend()) {
                 $this->reportInstall();
             }

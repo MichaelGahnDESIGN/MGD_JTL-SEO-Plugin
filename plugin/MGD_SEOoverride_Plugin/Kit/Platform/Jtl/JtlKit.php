@@ -7,7 +7,7 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{CurlTransport, Factory, InstallClient, JsonFileStore, Transport};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountFiles};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
-use Plugin\MGD_SEOoverride_Plugin\Kit\License\{CurlPost, HttpPost, LicenseClient};
+use Plugin\MGD_SEOoverride_Plugin\Kit\License\{BundledLicense, CurlPost, HttpPost, LegalFeed, LicenseClient};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Config\{ConfigService, ConfigTexts};
 
 // Alle Kit-Teile für ein JTL-Plugin an einer Stelle. Baut Setup::forShop(), Tests bauen direkt
@@ -77,9 +77,10 @@ final class JtlKit
             $this->installBuilt = true;
             try {
                 $store = new JsonFileStore($this->file('install.json'));
-                // Befund vom Manipulationsschutz geht beim Update-Check mit (nur ok/verändert + Dateinamen)
-                \Plugin\MGD_SEOoverride_Plugin\Kit\Install\IntegrityReport::provide($this->product, fn (string $v): ?array => \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::reportAll(
-                    array_map(fn (string $n): JsonFileStore => new JsonFileStore($this->file($n)), ['kit-integrity.json', 'kit-integrity-1.json', 'kit-integrity-2.json']), $v, time()));
+                // Befund der Datei-Prüfung bleibt im Shop: verändert = keine automatischen Updates
+                \Plugin\MGD_SEOoverride_Plugin\Kit\Install\LocalCheck::provide($this->product, fn (string $v): ?array => \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::reportAll(
+                    array_map(fn (string $n): JsonFileStore => new JsonFileStore($this->file($n)), ['kit-integrity.json', 'kit-integrity-1.json', 'kit-integrity-2.json']), $v, time()),
+                    fn (string $v): bool => \Plugin\MGD_SEOoverride_Plugin\Kit\License\CustomPackage::held($this->integrityDir !== '' ? $this->integrityDir : $this->freeDir, $this->integritySku !== '' ? $this->integritySku : $this->product, $v, $this->integrityKeys !== [] ? $this->integrityKeys : null));
                 // gleiche Datei wie Install\Platform\Jtl::client, Transport nur für Tests austauschbar
                 $this->install = $this->http !== null
                     ? new InstallClient($this->http, $store, $this->product, 'jtl5', $this->version, $this->domain)
@@ -186,6 +187,36 @@ final class JtlKit
         $this->warn = $warn;
     }
 
+    // lädt + prüft das Original-ZIP, setzt Setup::forShop() (Kit 1.35)
+    private ?\Closure $originalZip = null;
+
+    /** @param \Closure(\Plugin\MGD_SEOoverride_Plugin\Kit\Update\UpdateInfo):string $download */
+    public function setOriginalZip(\Closure $download): void
+    {
+        $this->originalZip = $download;
+    }
+
+    public function reset(): ?OriginalReset
+    {
+        if ($this->freeDir === '' || $this->originalZip === null) {
+            return null;
+        }
+
+        return new OriginalReset($this->product, $this->pluginName, $this->version, $this->freeDir, $this->templatesDir, $this->file('backup'),
+            fn (): ?string => $this->installClient()?->fetchOriginal(), $this->originalZip, $this->afterReset(...));
+    }
+
+    private function afterReset(): void
+    {
+        try {
+            foreach (['kit-integrity.json', 'kit-integrity-1.json', 'kit-integrity-2.json'] as $n) {
+                \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck::forget(new JsonFileStore($this->file($n)));
+            }
+            self::flushCache();
+        } catch (\Throwable) {
+        }
+    }
+
     private function freeCheck(): void
     {
         $f = \Plugin\MGD_SEOoverride_Plugin\Kit\License\FreeIntegrity::class;
@@ -196,7 +227,8 @@ final class JtlKit
         $store = fn (int $i): JsonFileStore => new JsonFileStore($this->file($i === 0 ? 'kit-integrity.json' : 'kit-integrity-' . $i . '.json'));
         $http = $this->http ?? new CurlTransport('MGDKit/1.0 (jtl5)');
         if ((new \Plugin\MGD_SEOoverride_Plugin\Kit\License\DailyCheck(null, $store(0), $http, $f::KEYS))->due()) {
-            $r = $f::run($targets, $this->product, $this->version, $store, $http);
+            // Liste nur mit eingeschalteten automatischen Updates laden
+            $r = $f::run($targets, $this->product, $this->version, $store, $this->installClient()?->isEnabled() === true ? $http : null);
             if ($r['notify']) {
                 $m = $f::message($this->pluginName, $this->domain, $this->version, $r['changed']);
                 $this->warn !== null ? ($this->warn)($m) : AdminWarn::mail($m['subject'], $m['body']);
@@ -265,12 +297,8 @@ final class JtlKit
         try {
             $c = $this->installClient();
             if ($c !== null) {
-                $was = $c->isEnabled();
-                $c->setEnabled(false);
                 // Daten bleiben > Schalter wie vorher, nur ohne alte Anmeldung
-                if (!$deleteData && $was) {
-                    $c->setEnabled(true);
-                }
+                $deleteData ? $c->setEnabled(false) : $c->signOff();
                 $done = true;
             }
         } catch (\Throwable) {
@@ -344,7 +372,16 @@ final class JtlKit
 
     public function noticeReader(): NoticeReader
     {
-        return new NoticeReader($this->installClient(), new JsonFileStore($this->file('kit-notice.json')), $this->product, new JsonFileStore($this->file('state.json')));
+        return new NoticeReader($this->installClient(), new JsonFileStore($this->file('kit-notice.json')), $this->product);
+    }
+
+    private function legalFeed(): ?LegalFeed
+    {
+        try {
+            return new LegalFeed($this->http ?? new CurlTransport('MGDKit/1.0 (jtl5)'), new JsonFileStore($this->file('kit-lizenztexte.json')));
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function dashboard(): Dashboard
@@ -355,13 +392,13 @@ final class JtlKit
 
         return new Dashboard($this->pluginName, $this->version, $this->product, $this->guard, $updates, $this->noticeReader(),
             $this->recommendations(), $this->license(), $this->installClient(), $this->media, ColorPicker::file($this->dataDir), $this->account(),
-            new JsonFileStore($this->file('install.json')), $this->domain, $this->ownPro);
+            new JsonFileStore($this->file('install.json')), $this->domain, $this->ownPro, $this->reset(), $this->legalFeed(), $this->freeDir !== '' ? $this->freeDir : BundledLicense::dirFrom(__DIR__, 'info.xml'));
     }
 
     /**
      * Tab "Übersicht"
      * @param array<string,mixed> $post
-     * @return array{html:string,deliver:?string}
+     * @return array{html:string,deliver:?string,final?:bool}
      */
     public function page(string $method, array $post, string $today): array
     {

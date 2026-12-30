@@ -7,9 +7,9 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{InstallClient, Store};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Update\UpdateInfo;
 
-// Rohes Update-JSON für den notice-Hinweis, über install-client fetchUpdates() (zählt mit, Rückfall feste Datei)
+// Rohes Update-JSON für den notice-Hinweis, über install-client fetchUpdates()
 // Der signierte/einfache Update-Client bleibt unangetastet, wir lesen nur nebenher
-// Netz nur wenn Update-Prüfung an ODER Installation melden an, sonst bleibt der Shop still (Opt-in wie UpdatesPage)
+// Netz nur wenn automatische Updates an sind, sonst bleibt der Shop still
 final class NoticeReader
 {
     public const CACHE_OK = 43200; // 12 Std wie WP-Updater
@@ -20,13 +20,11 @@ final class NoticeReader
 
     /**
      * @param Store $cache eigener Zwischenspeicher (z. B. <datenordner>/kit-notice.json)
-     * @param Store|null $updateState state.json der UpdatesPage, nur lesen (Schalter "Update-Prüfung")
      */
     public function __construct(
         private readonly ?InstallClient $client,
         private readonly Store $cache,
         private readonly string $product,
-        private readonly ?Store $updateState = null,
         ?\Closure $clock = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
@@ -48,9 +46,7 @@ final class NoticeReader
             return false;
         }
         try {
-            $st = $this->updateState?->load() ?? [];
-
-            return ($st['enabled'] ?? false) === true || $this->client->isEnabled();
+            return $this->client->blocked() === null;
         } catch (\Throwable) {
             return false;
         }

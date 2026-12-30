@@ -7,7 +7,11 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Platform\Jtl;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\AccountFiles;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\MediaCache;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Config\ConfigService;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Update\UpdateInfo;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Install\InstallClient;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Update\Admin\InstallReporting;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Update\Factory as UpdateFactory;
+use Plugin\MGD_SEOoverride_Plugin\Kit\Update\UpdateResult;
 
 // Einstieg für JTL-Plugins (docs/plugin-baukasten/jtl.md). Ein Aufruf in Bootstrap oder adminmenu/*.php
 // Fehler > null, Shop + Backend laufen immer weiter
@@ -54,11 +58,13 @@ final class Setup
                 (string) ($o['catalogSlug'] ?? Config::CATALOG_SLUG), (string) ($o['repo'] ?? Config::REPO),
                 is_array($o['fallback'] ?? null) ? $o['fallback'] : [], ($o['licenseEnabled'] ?? false) === true,
                 self::updates($base . '/update/root-keys.json', $dir, $product, $name, $version,
-                    static function (string $url) use (&$kit): ?string { return $kit?->installClient()?->downloadKey($url); }), media: self::media($product), verifyDir: self::verifyDir(),
+                    static function (string $url) use (&$kit): ?string { return $kit?->installClient()?->downloadKey($url); },
+                    static function () use (&$kit): ?InstallClient { return $kit?->installClient(); }), media: self::media($product), verifyDir: self::verifyDir(),
                 ownPro: ($o['ownPro'] ?? false) === true, pluginRows: self::pluginRows($jtlId));
             self::config($kit, $plugin, $o, $base, $dir, $product);
             if ($base !== '' && self::isBackend()) {
                 $kit->setFreeIntegrity($base, defined('PFAD_ROOT') ? constant('PFAD_ROOT') . 'templates' : '');
+                $kit->setOriginalZip(self::originalZip($dir, $product, $version, static function (string $url) use ($kit): ?string { return $kit->installClient()?->downloadKey($url); }));
             }
             // Pro-Add-on darf hier nachfragen (nur mit eingeschalteter Lizenz)
             $kit->publishGate($pluginId);
@@ -101,6 +107,9 @@ final class Setup
         $out = $kit->page($method, $in, gmdate('Y-m-d'));
         if ($out['deliver'] !== null) {
             self::sendZip($out['deliver']);
+        }
+        if (($out['final'] ?? false) === true) {
+            self::sendFinal($out['html']);
         }
 
         return self::keepTab($out['html'], $tabName);
@@ -325,16 +334,60 @@ final class Setup
         exit;
     }
 
-    /** vorhandener Update-Client (signiert, sonst einfacher Modus), Install-Schalter steht im eigenen Bereich */
-    private static function updates(string $rootKeys, string $dir, string $product, string $name, string $version, ?\Closure $downloadKey = null): \Closure
+    /**
+     * Nach dem Zurücksetzen nur die Meldung zeigen + Schluss: JTL baut sonst noch alle anderen Reiter mit gemischten alten/neuen Dateien
+     */
+    private static function sendFinal(string $html): never
     {
-        return static function (Guard $g, string $method, array $post) use ($rootKeys, $dir, $product, $name, $version, $downloadKey): array {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        if (!headers_sent()) {
+            header('Content-Type: text/html; charset=utf-8');
+            header('Cache-Control: no-store');
+        }
+        // Link auf die gleiche Seite, nur Pfad + Parameter vom eigenen Shop
+        $url = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $url = str_starts_with($url, '/') && !str_starts_with($url, '//') && !str_contains($url, '\\') ? $url : './';
+        echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MGD</title></head><body style="font-family:sans-serif;margin:24px">'
+            . $html . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">Zurück zum Plugin</a></p></body></html>';
+        exit;
+    }
+
+    /** Original-ZIP über den vorhandenen Update-Client laden (gleiche Prüfung wie beim Update, Quarantäne im Datenordner) @return \Closure(UpdateInfo):string */
+    private static function originalZip(string $dir, string $product, string $version, \Closure $downloadKey): \Closure
+    {
+        return static fn (UpdateInfo $u): string => UpdateFactory::client([], $dir, $product, 'free', $version, self::domain(), '', null, ['info.xml'], null, $downloadKey, self::markVerify($product))
+            ->downloadVerified(self::originalResult($u), true);
+    }
+
+    public static function originalResult(UpdateInfo $u): UpdateResult
+    {
+        return new UpdateResult('update_available', '', ['version' => $u->version, 'package' => [
+            'filename' => $u->filename, 'size' => $u->size, 'sha256' => $u->sha256, 'root_dir' => $u->rootDir, 'max_entries' => 2000, 'max_uncompressed' => 52428800,
+        ]], $u->downloadUrl);
+    }
+
+    // Wasserzeichen-ZIP (Kit 1.34): feste Schlüssel im Plugin, nie vom Server
+    private static function markVerify(string $product): \Closure
+    {
+        return static fn (string $file, array $h, string $origSha, string $ver): bool => \Plugin\MGD_SEOoverride_Plugin\Kit\License\MarkedZip::verify($file, $product, $ver, $origSha, $h);
+    }
+
+    /** vorhandener Update-Client (signiert, sonst einfacher Modus), Install-Schalter steht im eigenen Bereich */
+    private static function updates(string $rootKeys, string $dir, string $product, string $name, string $version, ?\Closure $downloadKey = null, ?\Closure $client = null): \Closure
+    {
+        return static function (Guard $g, string $method, array $post) use ($rootKeys, $dir, $product, $name, $version, $downloadKey, $client): array {
+            $c = $client !== null ? $client() : null;
+            // automatische Prüfung nur mit Schalter + Konto + Originaldateien, der Schalter selbst steht in der Übersicht
+            $install = $c === null ? null : new InstallReporting(static fn () => $c->ping(), $c->isEnabled(...), static function (bool $on): void {
+            }, $c->status(...), '', $c->autoReady(...), false);
             $page = UpdateFactory::page($rootKeys, $dir, $product, 'free', $name, $version, self::domain(),
                 defined('APPLICATION_VERSION') ? (string) constant('APPLICATION_VERSION') : '',
                 static fn (): bool => $g->postValid($method, $post), static fn (): bool => $g->canManage(), $g->tokenInput(),
-                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', null, $downloadKey,
-                // Wasserzeichen-ZIP (Kit 1.34): feste Schlüssel im Plugin, nie vom Server
-                static fn (string $file, array $h, string $origSha, string $ver): bool => \Plugin\MGD_SEOoverride_Plugin\Kit\License\MarkedZip::verify($file, $product, $ver, $origSha, $h));
+                null, ['info.xml'], self::SIMPLE_PREFIX . $product . '.json', $install, $downloadKey,
+                // neue Lizenz erst nach Annahme (Kit 1.37), sonst bleibt es bei der GPL-Version aus derselben Datei
+                self::markVerify($product), $c === null ? null : $c->licensed(...));
 
             return $page->handle($method, $post);
         };

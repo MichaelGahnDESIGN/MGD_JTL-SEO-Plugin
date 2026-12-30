@@ -7,7 +7,7 @@ namespace Plugin\MGD_SEOoverride_Plugin\Kit\Install\Platform;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{Factory, InstallClient, JsonFileStore};
 
 // JTL-Anbindung. Bootstrap: installed()/enabled()/updated() -> client()->ping(true), Backend-Hook -> client()->ping()
-// Nie in Frontend-Hooks aufrufen!
+// Ohne eingeschaltete automatische Updates macht ping() nichts. Nie in Frontend-Hooks aufrufen!
 final class Jtl
 {
     /** null = Angaben ungültig, dann keine Meldung (nie Exception im Bootstrap) */

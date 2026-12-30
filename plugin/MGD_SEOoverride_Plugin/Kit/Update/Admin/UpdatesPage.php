@@ -61,33 +61,37 @@ final class UpdatesPage
             [$notice, $deliver] = $this->runAction($action, $post);
         }
         if ($this->install !== null) {
-            // Aktiv-Meldung unabhängig von der Update-Prüfung (Michael 14.11.2026)
+            // zuerst beim Dienst anfragen, danach ist klar ob ein Konto verbunden ist. Schalter aus = macht nichts
             try {
                 ($this->install->ping)();
             } catch (\Throwable) {
             }
         }
         $st = $this->state->load();
-        $enabled = ($st['enabled'] ?? false) === true;
+        // von selbst prüfen nur über den Schalter "Automatische Updates" (Install-Client, mit Konto). Der alte eigene Schalter ("enabled") zählt nicht mehr
+        $enabled = $this->autoReady();
         $last = is_array($st['last_result'] ?? null) ? $st['last_result'] : null;
         if ($action === '' && $enabled && ((int) ($st['last_check'] ?? 0)) < ($this->clock)() - self::AUTO_CHECK_SECONDS) {
             $this->checkAndStore();
             $last = $this->state->load()['last_result'] ?? null;
         }
 
-        return ['html' => $this->wrap($this->render($notice, $enabled, is_array($last) ? $last : null)), 'deliver' => $deliver];
+        return ['html' => $this->wrap($this->render($notice, is_array($last) ? $last : null)), 'deliver' => $deliver];
+    }
+
+    private function autoReady(): bool
+    {
+        try {
+            return (bool) ($this->install?->ready ?? $this->install?->isEnabled ?? static fn (): bool => false)();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** @param array<string,mixed> $post @return array{0:string,1:?string} */
     private function runAction(string $action, array $post): array
     {
-        if ($action === 'save_settings') {
-            $st = $this->state->load();
-            $this->state->save(['enabled' => ($post['checks_enabled'] ?? '') === '1'] + $st);
-
-            return ['<p class="alert alert-success">Einstellung gespeichert.</p>', null];
-        }
-        if ($action === 'save_install' && $this->install !== null) {
+        if ($action === 'save_install' && $this->install?->showSwitch === true) {
             ($this->install->setEnabled)(($post['install_report'] ?? '') === '1');
 
             return ['<p class="alert alert-success">Einstellung gespeichert.</p>', null];
@@ -138,20 +142,18 @@ final class UpdatesPage
     }
 
     /** @param array<string,mixed>|null $last */
-    private function render(string $notice, bool $enabled, ?array $last): string
+    private function render(string $notice, ?array $last): string
     {
         $h = $notice;
         $h .= '<p>Installiert: <strong>' . $this->e($this->installedVersion) . '</strong></p>';
-        $h .= '<form method="post">' . $this->csrfField . '<input type="hidden" name="mgd_update_action" value="save_settings">'
-            . '<label><input type="checkbox" name="checks_enabled" value="1"' . ($enabled ? ' checked' : '') . '> Update-Prüfung einschalten</label>'
-            . '<p class="small text-muted">Beim Prüfen sieht der Update-Server von Michael Gahn DESIGN die IP-Adresse dieses Servers. '
-            . 'Es werden keine Besucher-, Kunden- oder Bestelldaten gesendet. Es wird nichts automatisch installiert.</p>'
-            . '<button type="submit" class="btn btn-primary">Speichern</button></form><hr>';
         $h .= '<form method="post">' . $this->csrfField . '<input type="hidden" name="mgd_update_action" value="check_now">'
-            . '<button type="submit" class="btn btn-default">Jetzt nach Updates suchen</button></form>';
-        if ($this->install !== null) {
+            . '<button type="submit" class="btn btn-default">Jetzt nach Updates suchen</button>'
+            . '<p class="small text-muted">Der Klick sieht einmal nach. Dabei sieht der Update-Server von Michael Gahn DESIGN nur die IP-Adresse dieses Servers. Es wird nichts automatisch installiert. Du kannst neue Versionen immer selbst herunterladen und einspielen, auch ohne Konto.</p></form>';
+        if ($this->install !== null && !$this->install->showSwitch) {
+            $h .= '<p class="small">' . $this->e(($this->install->status)()) . '</p>';
+        } elseif ($this->install !== null) {
             $h .= '<hr><form method="post">' . $this->csrfField . '<input type="hidden" name="mgd_update_action" value="save_install">'
-                . '<label><input type="checkbox" name="install_report" value="1"' . (($this->install->isEnabled)() ? ' checked' : '') . '> Installation bei Michael Gahn DESIGN melden</label>'
+                . '<label><input type="checkbox" name="install_report" value="1"' . (($this->install->isEnabled)() ? ' checked' : '') . '> Automatische Updates</label>'
                 . '<p class="small text-muted">' . $this->e($this->install->hint) . '</p>'
                 . '<p class="small">' . $this->e(($this->install->status)()) . '</p>'
                 . '<button type="submit" class="btn btn-primary">Speichern</button></form>';

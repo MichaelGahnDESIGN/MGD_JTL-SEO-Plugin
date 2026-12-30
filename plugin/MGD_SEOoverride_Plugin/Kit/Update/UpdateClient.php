@@ -15,7 +15,7 @@ final class UpdateClient
 {
     private const STALE_TOLERANCE = 300;
     private const MAX_RESPONSE = 1048576;
-    public const NEEDS_LICENSE = 'Lizenz nötig: Für dieses Update braucht der Shop eine gültige Lizenz. Prüfe deine Lizenz und ob „Installation melden“ eingeschaltet ist.';
+    public const NEEDS_LICENSE = 'Lizenz nötig: Für dieses Update braucht der Shop eine gültige Lizenz. Prüfe deine Lizenz, ob „Automatische Updates“ eingeschaltet sind und ob der Shop mit deinem Konto verbunden ist.';
 
     /** @var callable():int */
     private $clock;
@@ -30,6 +30,8 @@ final class UpdateClient
         private readonly ?\Closure $downloadKey = null,
         // Wasserzeichen-ZIP prüfen: (Datei, Antwort-Kopfzeilen, Original-SHA-256 aus dem Manifest, Version) => bool. null = Client kennt das Zeichen nicht, Dienst liefert das Original
         private readonly ?\Closure $markVerify = null,
+        // fn(string $json): string vor dem Lesen der einfachen Update-Datei (Lizenzwechsel im Kit)
+        private readonly ?\Closure $filter = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
     }
@@ -62,9 +64,10 @@ final class UpdateClient
     /**
      * Lädt das Paket in die Quarantäne und prüft es. Packt NICHTS aus und fasst das Plugin-Verzeichnis nie an.
      *
+     * @param bool $reset Original zum Zurücksetzen holen (Kit 1.35), geht auch bei veränderten Installationen
      * @return string Pfad der geprüften ZIP-Datei
      */
-    public function downloadVerified(UpdateResult $r): string
+    public function downloadVerified(UpdateResult $r, bool $reset = false): string
     {
         if (!$r->hasPackage() || $r->manifest === null || $r->downloadUrl === null) {
             throw new UpdateException('Kein Paket zum Herunterladen.');
@@ -84,6 +87,9 @@ final class UpdateClient
             $headers = ['Authorization' => 'Bearer ' . $key];
             if ($this->markVerify !== null) {
                 $headers['X-MGD-Mark'] = '1';
+            }
+            if ($reset) {
+                $headers['X-MGD-Reset'] = '1';
             }
         }
         $res = $this->http->download($r->downloadUrl, $headers, $part, (int) $pkg['size']);
@@ -152,14 +158,14 @@ final class UpdateClient
         return KeyRing::fromKeysPayload($v['data']);
     }
 
-    // Einfacher Modus: Textdatei mit Version + SHA-256 (ohne Signatur). Download kommt von GitHub, Hash wird beim Download geprüft
+    // Einfacher Modus: Textdatei mit Version + SHA-256 (ohne Signatur). Download kommt von der Plattform oder GitHub, Hash wird beim Download geprüft
     private function checkSimple(string $url): UpdateResult
     {
         $res = $this->http->request('GET', $url, [], null, self::MAX_RESPONSE);
         if ($res->status !== 200) {
             throw new UpdateException('Update-Datei nicht abrufbar (HTTP ' . $res->status . ').');
         }
-        $d = json_decode($res->body, true);
+        $d = json_decode($this->filter !== null ? (string) ($this->filter)($res->body) : $res->body, true);
         if (!is_array($d) || ($d['schema'] ?? null) !== 1 || ($d['product'] ?? null) !== $this->cfg->product) {
             throw new UpdateException('Update-Datei gehört nicht zu diesem Plugin.');
         }
@@ -169,12 +175,16 @@ final class UpdateClient
         $sha = $d['sha256'] ?? null;
         $root = $d['root_dir'] ?? null;
         $dl = $d['download_url'] ?? null;
+        // kostenloses Paket direkt von der Plattform, ohne Schlüssel (gleiche Regel wie UpdateInfo::packageUrl im Kit)
+        $own = is_string($ver) && is_string($file) ? ClientConfig::DEFAULT_BASE_URL . '/download/paket/' . $this->cfg->product . '/' . $ver . '/' . $file : '';
+        $free = ($d['private'] ?? false) === false && $own !== '' && in_array($own, [$d['platform_url'] ?? null, $dl], true);
+        $dl = $free ? $own : $dl;
         $ok = is_string($ver) && Manifest::isVersion($ver)
             && is_string($file) && preg_match('/^[A-Za-z0-9._-]{1,120}\.zip$/', $file) === 1
             && is_int($size) && $size > 0 && $size <= 52428800
             && is_string($sha) && preg_match('/^[a-f0-9]{64}$/', $sha) === 1
             && is_string($root) && preg_match('/^[A-Za-z0-9_.-]{1,80}$/', $root) === 1
-            && is_string($dl) && ((($d['private'] ?? false) === true && self::isPlatformUrl($dl))
+            && is_string($dl) && ($free || (($d['private'] ?? false) === true && self::isPlatformUrl($dl))
                 || ($this->downloadUrlAllowed($dl) && str_starts_with((string) parse_url($dl, PHP_URL_PATH), '/MichaelGahnDESIGN/')));
         if (!$ok) {
             throw new UpdateException('Update-Datei ist ungültig.');

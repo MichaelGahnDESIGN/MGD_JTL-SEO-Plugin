@@ -12,12 +12,12 @@ Im Tab **Übersicht** schaltest du die Prüfung selbst ein. Ohne Einschalten ode
 
 Eine kleine Textdatei auf dem Update-Server nennt die neue Version und ihre Prüfsumme (SHA-256). Beim Download rechnet das Plugin die Prüfsumme nach. Passt sie nicht, wird das Paket abgelehnt.
 
-## Installation melden
+## Automatische Updates
 
-Meldet sich höchstens einmal am Tag bei theme.michael-gahn.de (Plugin, Version, Shopsystem, Domain, zufällige ID). Abschaltbar in den Einstellungen.
+Automatische Updates sind ab Werk aus. Nur wenn du sie einschaltest, meldet sich das Plugin höchstens einmal am Tag bei theme.michael-gahn.de (Plugin, Version, Shopsystem, Domain, zufällige ID).
 
 1. Öffne im Plugin den Punkt **Übersicht**.
-2. Dort steht der Haken **Installation bei Michael Gahn DESIGN melden**. Er ist ab Werk gesetzt.
+2. Dort steht der Haken **Automatische Updates**. Er ist ab Werk gesetzt.
 3. Zum Abschalten den Haken rausnehmen und auf **Speichern** klicken.
 
 Das Plugin läuft danach genauso weiter.

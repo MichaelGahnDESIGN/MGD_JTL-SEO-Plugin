@@ -8,12 +8,12 @@ use Plugin\MGD_SEOoverride_Plugin\Kit\Install\{InstallClient, Settings, Store};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Account\{Account, AccountTexts};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Catalog\{MediaCache, Recommendations};
 use Plugin\MGD_SEOoverride_Plugin\Kit\License\LicenseCardTexts;
-use Plugin\MGD_SEOoverride_Plugin\Kit\License\{FreeLicense, FreeLicenseTexts, FreeLicenseView, LicenseClient};
-use Plugin\MGD_SEOoverride_Plugin\Kit\Support\Text;
+use Plugin\MGD_SEOoverride_Plugin\Kit\License\{BundledLicense, FreeLicense, FreeLicenseTexts, FreeLicenseView, LegalFeed, LegalTextsTexts, LegalTextsView, LicenseChangeView, LicenseClient};
+use Plugin\MGD_SEOoverride_Plugin\Kit\Support\{ResetTexts, Text};
 use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\Look;
 use Plugin\MGD_SEOoverride_Plugin\Kit\Ui\PageFrame;
 
-// Tab "Übersicht": Info, Updates (vorhandene UpdatesPage), Weitere Plugins, Installation melden, Lizenz nur wenn an
+// Tab "Übersicht": Info, Updates (vorhandene UpdatesPage), Weitere Plugins, Automatische Updates, Lizenz nur wenn an
 // CSS lokal aus assets/kit-jtl.css, hell wie das JTL-Backend
 final class Dashboard
 {
@@ -46,6 +46,11 @@ final class Dashboard
         private readonly string $domain = '',
         // eigener Reiter "Lizenzen" im Plugin (Theme)
         private readonly bool $ownPro = false,
+        // Auf Originalzustand zurücksetzen (Kit 1.35), null = nur im Backend mit bekanntem Plugin-Ordner
+        private readonly ?OriginalReset $reset = null,
+        // Lizenztexte (Kit 1.36), null = kein Abschnitt
+        private readonly ?LegalFeed $legalFeed = null,
+        private readonly string $pluginDir = '',
     ) {
     }
 
@@ -53,6 +58,7 @@ final class Dashboard
     public const KEY_FIELD = 'mgd_kit_key';
 
     public const ACCOUNT_FIELD = 'mgd_kit_account';
+    public const LICENSE_FIELD = 'mgd_kit_licchange';
     // nach erfolgreichem Verbinden: Link mit Einmal-Code, nur in dieser Antwort
     private string $accountUrl = '';
     // Abfrage nach dem Bestätigen (?mgd_acc_fresh=1): Stand frisch vom Server, nicht 60 s altes "offen" aus dem Zwischenspeicher
@@ -60,7 +66,7 @@ final class Dashboard
 
     /**
      * @param array<string,mixed> $post
-     * @return array{html:string,deliver:?string} deliver = geprüfte ZIP zum Ausliefern (kommt von UpdatesPage)
+     * @return array{html:string,deliver:?string,final?:bool} deliver = geprüfte ZIP zum Ausliefern (kommt von UpdatesPage), final = nur diese Meldung zeigen, sonst nix mehr laden
      */
     public function handle(string $method, array $post, string $today): array
     {
@@ -71,12 +77,16 @@ final class Dashboard
         if (isset($post[self::KEY_FIELD])) {
             return ['html' => $this->keyReply($method, $post), 'deliver' => null];
         }
+        if ($this->reset !== null && isset($post[OriginalReset::FIELD])) {
+            return $this->resetAction($method, $post);
+        }
         // Farbwähler speichert per fetch, Antwort ist egal
         if ($this->colorFile !== '' && ColorPicker::handle($method, $post, $this->guard, $this->colorFile)) {
             return ['html' => '', 'deliver' => null];
         }
         $this->accFresh = $method === 'GET' && ($post['mgd_acc_fresh'] ?? null) === '1';
-        $msg = $this->installAction($method, $post) ?? $this->accountAction($method, $post) ?? $this->licenseAction($method, $post) ?? '';
+        $msg = $this->licenseChangeAction($method, $post);
+        $msg = $msg ?? $this->installAction($method, $post) ?? $this->accountAction($method, $post) ?? $this->licenseAction($method, $post) ?? '';
         $upd = $this->updatesHtml($method, $post);
         if ($upd['deliver'] !== null) {
             return ['html' => '', 'deliver' => $upd['deliver']];
@@ -86,6 +96,29 @@ final class Dashboard
         $this->ping();
 
         return ['html' => $html, 'deliver' => null];
+    }
+
+    // Neue Lizenz annehmen/ablehnen (Kit 1.37). Nach der Annahme gleich nach der neuen Version sehen
+    private function licenseChangeAction(string $method, array &$post): ?string
+    {
+        if ($this->install === null || !isset($post[self::LICENSE_FIELD])) {
+            return null;
+        }
+        if (!$this->guard->postValid($method, $post)) {
+            return self::FAIL;
+        }
+        $r = LicenseChangeView::handle($this->install, $this->bundled(), $post[self::LICENSE_FIELD], $post[self::LICENSE_FIELD . '_version'] ?? null, ($post[self::LICENSE_FIELD . '_box'] ?? '') === '1');
+        if ($r['ok'] && $post[self::LICENSE_FIELD] === 'accept') {
+            $post['mgd_update_action'] = 'check_now';
+        }
+
+        return $r['message'];
+    }
+
+    /** @return array<string,mixed> Lizenzdatei im installierten Paket */
+    private function bundled(): array
+    {
+        return BundledLicense::read($this->pluginDir);
     }
 
     public function html(string $today, string $updatesHtml = '', string $message = ''): string
@@ -101,6 +134,10 @@ final class Dashboard
         if ($this->account !== null) {
             $out .= $this->accountHtml();
         }
+        $change = LicenseChangeView::data($this->install, $this->bundled());
+        if ($change !== null) {
+            $out .= self::section('licchange', $change['installed'] ? 'Lizenz' : 'Neue Lizenz', LicenseChangeView::html($change, self::LICENSE_FIELD, $this->guard->tokenInput(), 'btn mgd-ui-btn', 'btn mgd-ui-btn mgd-ui-btn--primary'));
+        }
         // Free-Lizenz direkt nach Konto wie bei WP, nicht unterm langen Katalog
         $out .= $this->licenseHtml();
         $out .= self::section('info', 'Info', '<p>Plugin: ' . Text::e($this->pluginName) . '</p><p>Version: ' . Text::e($this->version) . '</p>');
@@ -110,8 +147,14 @@ final class Dashboard
         if ($rec !== '') {
             $out .= self::section('plugins', 'Weitere Plugins', $rec);
         }
+        if ($this->reset !== null) {
+            $out .= self::section('reset', ResetTexts::TITLE, $this->reset->html($this->guard->tokenInput()));
+        }
         if ($this->install !== null) {
-            $out .= self::section('install', 'Installation melden', Settings::render($this->install, $this->guard->tokenInput()));
+            $out .= self::section('install', 'Automatische Updates', Settings::render($this->install, $this->guard->tokenInput()));
+        }
+        if ($this->legalFeed !== null) {
+            $out .= self::section('legal', LegalTextsTexts::TITLE, LegalTextsView::html([['name' => $this->pluginName, 'version' => $this->version, 'dir' => $this->pluginDir]], $this->legalFeed));
         }
         // Farbwähler gilt für die ganze Plugin-Seite (auch Tab Einstellungen)
         $color = $this->colorFile !== '' ? ColorPicker::html($this->colorFile) : '';
@@ -187,7 +230,23 @@ final class Dashboard
         return '<span hidden data-mgd-fk-reply="' . $key . '"></span>';
     }
 
-    // Schalter "Installation melden", CSRF + Recht vorher (Settings::handle prüft das nicht selbst)
+    /** Zurücksetzen: danach liegen evtl. neue Dateien da > fertige Meldung, keine weitere Abfrage @return array{html:string,deliver:?string,final:bool} */
+    private function resetAction(string $method, array $post): array
+    {
+        $do = $post[OriginalReset::FIELD];
+        // Rahmen vorher bauen, nach dem Tausch keine Klasse mehr nachladen
+        [$before, $after] = explode('%%', self::frame($this->pluginName, '', '%%'), 2);
+        $r = match (true) {
+            !$this->guard->postValid($method, $post) => ['ok' => false, 'msg' => self::FAIL],
+            $do === 'restore' => $this->reset->restore(),
+            $do === 'reset' && ($post[OriginalReset::BOX_FIELD] ?? '') === '1' => $this->reset->reset(),
+            default => ['ok' => false, 'msg' => 'Bitte setze zuerst den Haken.'],
+        };
+
+        return ['html' => $before . '<div class="alert alert-' . ($r['ok'] ? 'success' : 'danger') . '" role="status"><p>' . Text::e($r['msg']) . '</p></div>' . $after, 'deliver' => null, 'final' => true];
+    }
+
+    // Schalter "Automatische Updates", CSRF + Recht vorher (Settings::handle prüft das nicht selbst)
     private function installAction(string $method, array $post): ?string
     {
         if ($this->install === null || ($post[Settings::actionName($this->install)] ?? '') !== '1') {
@@ -225,6 +284,10 @@ final class Dashboard
     private function accountHtml(): string
     {
         $st = $this->account?->status($this->accFresh) ?? ['state' => 'none', 'name' => null];
+        if ($st['state'] === 'connected') {
+            // gerade verbunden > automatische Updates sofort statt nach der Wartezeit
+            $this->install?->accountConnected();
+        }
         $state = in_array($st['state'], ['connected', 'open', 'off', 'wait'], true) ? $st['state'] : 'none';
         $form = fn (string $do, string $label, bool $primary): string => '<form method="post" class="mgd-kit-inline">' . $this->guard->tokenInput()
             . '<input type="hidden" name="' . self::ACCOUNT_FIELD . '" value="' . $do . '"><button type="submit" class="btn mgd-ui-btn' . ($primary ? ' mgd-ui-btn--primary' : '') . '">' . Text::e($label) . '</button></form>';
